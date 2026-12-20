@@ -171,3 +171,10 @@ test("audio cutting uses shared FFmpeg runner instead of desktop spawn", async (
   assert.match(source, /runFfmpeg/);
   assert.doesNotMatch(source, /child_process|spawn\s*\(/);
 });
+
+test("media trimming uses shared FFmpeg runner for audio and video", async () => {
+  const fs = await import("node:fs");
+  const source = fs.readFileSync("plugins/tools/trim.js", "utf8");
+  assert.match(source, /runFfmpeg/);
+  assert.doesNotMatch(source, /execFileAsync|@ffmpeg-installer|child_process/);
+});
