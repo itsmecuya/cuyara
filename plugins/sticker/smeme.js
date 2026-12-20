@@ -17,6 +17,7 @@ import { createCanvas, loadImage, GlobalFonts } from "@napi-rs/canvas";
 import { runFfmpeg } from "../../src/lib/system/ffmpeg-loader.js";
 import config from "../../config.js";
 import { ElysiaRuntime } from "../../src/lib/system/bridge.js";
+import { getRuntimeTempDir } from "../../src/lib/system/runtime-env.js";
 
 const webp2mp4 = ElysiaRuntime.webp2mp4;
 const { prepareWAMessageMedia, proto, downloadContentFromMessage } = baileys;
@@ -146,7 +147,7 @@ async function addStickerExif(webpBuffer, packname, author) {
 const EMOJI_RE = /\p{Extended_Pictographic}|\p{Regional_Indicator}|\u20E3/u;
 const _segmenter = new Intl.Segmenter("en", { granularity: "grapheme" });
 const _emojiImgCache = new Map();
-const EMOJI_CACHE_DIR = path.join(process.cwd(), "storage", "temp", "emoji-cache");
+const EMOJI_CACHE_DIR = path.join(getRuntimeTempDir("tmp"), "emoji-cache");
 
 function isEmojiGrapheme(g) {
   return Boolean(g && EMOJI_RE.test(g));
@@ -632,7 +633,7 @@ async function handler(m, { sock, text, prefix, command }) {
   }
 
   await m.react("⏳").catch(() => {});
-  const tempDir = path.join(process.cwd(), "storage", "temp");
+  const tempDir = getRuntimeTempDir("tmp");
   await fs.mkdir(tempDir, { recursive: true });
   const tmpId = randomBytes(6).toString("hex");
 
