@@ -51,24 +51,13 @@ function walkSource(dir) {
     if (!entry.isFile() || !sourceExtensions.has(path.extname(entry.name))) continue;
     const source = fs.readFileSync(full, "utf8");
     for (const dependency of forbiddenPackages) {
-      const escaped = dependency.replaceAll(".", "\\\\.");
+      const escaped = dependency.replaceAll(".", "\\.");
       const eagerPattern = new RegExp(
-        "(?:^|\\\\n)\\\\s*import\\\\s+(?!\\\\()(?:(?:[^\\\\n]*?\\\\s+from\\\\s*)?)['\\\"]" +
-          escaped +
-          "(?:/[^'\\\"]*)?['\\\"]",
-        "m",
+        "import\\s+[^\\n;]*?from\\s*['\\\"]" + escaped + "(?:/[^'\\\"]*)?['\\\"]",
       );
-      const commonJsPattern = new RegExp(
-        "(?:^|\\\\n)\\\\s*(?:const|let|var)\\\\s+[^=]+=[\\\\s]*require\\\\(['\\\"]" +
-          escaped +
-          "(?:/[^'\\\"]*)?['\\\"]\\\\)",
-        "m",
-      );
-      const eagerPattern = new RegExp(
-        String.raw`(?:^|\\n)\\s*(?:import\\s+(?!\\()|export\\s+.*?\\s+from\\s+)["']${escaped}(?:/[^"']*)?["']`,
-        "m",
-      );
-      if (eagerPattern.test(source) || commonJsPattern.test(source)) eagerNativeImports.push(`${full}: ${dependency}`);
+      const sideEffectPattern = new RegExp("import\\s*['\\\"]" + escaped + "(?:/[^'\\\"]*)?['\\\"]");
+      const commonJsPattern = new RegExp("require\\s*\\(\\s*['\\\"]" + escaped + "(?:/[^'\\\"]*)?['\\\"]\\s*\\)");
+      if (eagerPattern.test(source) || sideEffectPattern.test(source) || commonJsPattern.test(source)) eagerNativeImports.push(`${full}: ${dependency}`);
     }
   }
 }
