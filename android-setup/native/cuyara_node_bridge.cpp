@@ -66,6 +66,8 @@ namespace {
   std::string g_storage_dir;
   std::string g_session_dir;
   std::string g_internal_token;
+  std::string g_media_bridge_token;
+  int g_media_bridge_port = 0;
   std::string g_entry_script;
   std::string g_host = "127.0.0.1";
   std::string g_last_error;
@@ -268,7 +270,9 @@ Java_com_cuyara_pro_CuyaraNodeBridge_nativeInit(
     jstring dbDir,
     jstring storageDir,
     jstring sessionDir,
-    jstring internalToken) {
+    jstring internalToken,
+    jint mediaBridgePort,
+    jstring mediaBridgeToken) {
   std::lock_guard<std::mutex> lock(g_mutex);
 
   if (g_node_thread_active.load()) {
@@ -284,11 +288,16 @@ Java_com_cuyara_pro_CuyaraNodeBridge_nativeInit(
   std::string nextStorage = jstringToStd(env, storageDir);
   std::string nextSession = jstringToStd(env, sessionDir);
   std::string nextToken = jstringToStd(env, internalToken);
+  std::string nextMediaToken = jstringToStd(env, mediaBridgeToken);
+  const int nextMediaPort = static_cast<int>(mediaBridgePort);
 
-  if (nextApp.empty() || nextDb.empty() || nextStorage.empty() || nextSession.empty() || nextToken.size() < 16) {
+  if (nextApp.empty() || nextDb.empty() || nextStorage.empty() || nextSession.empty() ||
+      nextToken.size() < 16 || nextMediaToken.size() < 32 ||
+      nextMediaPort < 1024 || nextMediaPort > 65535) {
     secureZero(nextToken);
-    LOGE("nativeInit failed: invalid paths or IPC token length < 16");
-    g_last_error = "Invalid runtime directories or IPC token length < 16";
+    secureZero(nextMediaToken);
+    LOGE("nativeInit failed: invalid runtime paths or media bridge credentials");
+    g_last_error = "Invalid runtime paths or media bridge credentials";
     return JNI_FALSE;
   }
 
@@ -302,7 +311,10 @@ Java_com_cuyara_pro_CuyaraNodeBridge_nativeInit(
   g_storage_dir = std::move(nextStorage);
   g_session_dir = std::move(nextSession);
   secureZero(g_internal_token);
+  secureZero(g_media_bridge_token);
   g_internal_token = std::move(nextToken);
+  g_media_bridge_token = std::move(nextMediaToken);
+  g_media_bridge_port = nextMediaPort;
   g_last_error.clear();
 
   // Never log g_internal_token.
@@ -326,6 +338,8 @@ Java_com_cuyara_pro_CuyaraNodeBridge_nativeStartBot(
   std::string storageDirCopy;
   std::string sessionDirCopy;
   std::string tokenCopy;
+  std::string mediaBridgeTokenCopy;
+  std::string mediaBridgePortStr;
 
   {
     std::lock_guard<std::mutex> lock(g_mutex);
@@ -368,6 +382,8 @@ Java_com_cuyara_pro_CuyaraNodeBridge_nativeStartBot(
     storageDirCopy = g_storage_dir;
     sessionDirCopy = g_session_dir;
     tokenCopy = g_internal_token;
+    mediaBridgeTokenCopy = g_media_bridge_token;
+    mediaBridgePortStr = std::to_string(g_media_bridge_port);
 
     g_node_thread_active.store(true);
     g_state.store(static_cast<int>(RuntimeState::STARTING));
@@ -380,10 +396,13 @@ Java_com_cuyara_pro_CuyaraNodeBridge_nativeStartBot(
   setenv("CUYARA_HOST", hostCopy.c_str(), 1);
   setenv("PORT", portStr.c_str(), 1);
   setenv("CUYARA_INTERNAL_TOKEN", tokenCopy.c_str(), 1);
+  setenv("CUYARA_MEDIA_BRIDGE_PORT", mediaBridgePortStr.c_str(), 1);
+  setenv("CUYARA_MEDIA_BRIDGE_TOKEN", mediaBridgeTokenCopy.c_str(), 1);
   setenv("NODE_ENV", "production", 0);
-  // Do not force-disable media backends. Android Bitmap Canvas and the
-  // authenticated FFmpegKitNext runner are exposed through the media bridge.
+  // Native Android media backends are exposed through the authenticated
+  // loopback bridge; never force-disable Sharp/Canvas/FFmpeg globally.
   secureZero(tokenCopy);
+  secureZero(mediaBridgeTokenCopy);
 
   try {
     g_node_thread = std::thread([entryCopy, appDirCopy]() {
@@ -500,7 +519,11 @@ Java_com_cuyara_pro_CuyaraNodeBridge_nativeRelease(JNIEnv* env, jobject) {
       }
     }
     secureZero(g_internal_token);
+    secureZero(g_media_bridge_token);
+    g_media_bridge_port = 0;
     unsetenv("CUYARA_INTERNAL_TOKEN");
+    unsetenv("CUYARA_MEDIA_BRIDGE_PORT");
+    unsetenv("CUYARA_MEDIA_BRIDGE_TOKEN");
     if (g_callback_ref) {
       env->DeleteGlobalRef(g_callback_ref);
       g_callback_ref = nullptr;
