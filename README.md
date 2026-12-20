@@ -447,7 +447,7 @@ Panduan kontribusi dan pengujian sebelum Pull Request tersedia pada [CONTRIBUTIN
 
 ## License
 
-Target lisensi proyek adalah **CCPL v1.0 — CUYARA Core Proprietary License** dari [`itsmecuya/CUYARA-CORE`](https://github.com/itsmecuya/CUYARA-CORE). Namun saat audit finalisasi dilakukan, repositori referensi dan teks resmi CCPL v1.0 belum tersedia/dapat diverifikasi secara publik, sehingga `package.json` sementara tetap mempertahankan `"license": "ISC"`. Lihat status lengkap pada [LICENSE](LICENSE).
+Target lisensi proyek adalah **CCPL v1.0 — CUYARA Core Proprietary License** dari [`itsmecuya/CUYARA-CORE`](https://github.com/itsmecuya/CUYARA-CORE). Namun saat audit finalisasi dilakukan, repositori referensi dan teks resmi CCPL v1.0 belum tersedia/dapat diverifikasi secara publik, sehingga `package.json` menggunakan `"license": "UNLICENSED"` agar tidak mengiklankan izin ISC yang belum dipastikan berlaku. Lihat status lengkap pada [LICENSE](LICENSE).
 
 ## Security Policy
 
