@@ -164,3 +164,10 @@ test("channel audio sticker conversion uses shared FFmpeg runner", async () => {
   assert.match(source, /runFfmpeg/);
   assert.doesNotMatch(source, /node:child_process|execFileAsync\s*\(/);
 });
+
+test("audio cutting uses shared FFmpeg runner instead of desktop spawn", async () => {
+  const fs = await import("node:fs");
+  const source = fs.readFileSync("plugins/audio/cut.js", "utf8");
+  assert.match(source, /runFfmpeg/);
+  assert.doesNotMatch(source, /child_process|spawn\s*\(/);
+});
