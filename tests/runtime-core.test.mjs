@@ -44,6 +44,7 @@ test.after(async () => {
   } catch {}
 });
 
+// Assert the actual public connection API rather than legacy, non-existent aliases.
 test("unified connection exports full lifecycle", () => {
   assert.equal(typeof connection.startConnection, "function");
   assert.equal(typeof connection.getConnectionState, "function");
