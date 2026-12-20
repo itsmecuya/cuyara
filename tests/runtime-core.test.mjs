@@ -7,6 +7,7 @@ import path from "node:path";
 const TEST_STORAGE_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "cuyara-runtime-test-"));
 process.env.CUYARA_STORAGE_DIR = TEST_STORAGE_DIR;
 process.env.CUYARA_DISABLE_AUTO_RECOVER = "1";
+process.env.CUYARA_DISABLE_SCHEDULERS = "1";
 
 import {
   bootRuntime,
