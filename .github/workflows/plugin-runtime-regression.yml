@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "bot-runtime.js"
+      - "server.js"
       - "src/lib/core/plugins.js"
       - "src/lib/system/plugin-health.js"
       - "tests/**"
@@ -48,6 +49,7 @@ jobs:
       - name: Syntax checks
         run: |
           node --check bot-runtime.js
+          node --check server.js
           node --check src/lib/core/plugins.js
           node --check src/lib/system/plugin-health.js
           node --check src/lib/system/native-media-bridge.js
