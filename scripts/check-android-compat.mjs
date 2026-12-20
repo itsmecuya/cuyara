@@ -51,12 +51,24 @@ function walkSource(dir) {
     if (!entry.isFile() || !sourceExtensions.has(path.extname(entry.name))) continue;
     const source = fs.readFileSync(full, "utf8");
     for (const dependency of forbiddenPackages) {
-      const escaped = dependency.replace(/[.*+?^${}()|[\]\\]/g, "\\const presentNative = nativeDeps.filter((d) => pkg.dependencies?.[d.name]);");
+      const escaped = dependency.replaceAll(".", "\\\\.");
+      const eagerPattern = new RegExp(
+        "(?:^|\\\\n)\\\\s*import\\\\s+(?!\\\\()(?:(?:[^\\\\n]*?\\\\s+from\\\\s*)?)['\\\"]" +
+          escaped +
+          "(?:/[^'\\\"]*)?['\\\"]",
+        "m",
+      );
+      const commonJsPattern = new RegExp(
+        "(?:^|\\\\n)\\\\s*(?:const|let|var)\\\\s+[^=]+=[\\\\s]*require\\\\(['\\\"]" +
+          escaped +
+          "(?:/[^'\\\"]*)?['\\\"]\\\\)",
+        "m",
+      );
       const eagerPattern = new RegExp(
         String.raw`(?:^|\\n)\\s*(?:import\\s+(?!\\()|export\\s+.*?\\s+from\\s+)["']${escaped}(?:/[^"']*)?["']`,
         "m",
       );
-      if (eagerPattern.test(source)) eagerNativeImports.push(`${full}: ${dependency}`);
+      if (eagerPattern.test(source) || commonJsPattern.test(source)) eagerNativeImports.push(`${full}: ${dependency}`);
     }
   }
 }
