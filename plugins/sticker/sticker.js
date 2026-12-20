@@ -9,14 +9,13 @@
 import { ElysiaRuntime } from '../../src/lib/system/bridge.js'
 import fs from 'fs'
 import path from 'path'
-import { exec } from 'child_process'
-import { promisify } from 'util'
+import { runFfmpeg } from '../../src/lib/system/ffmpeg-loader.js'
+import { getRuntimeTempDir } from '../../src/lib/system/runtime-env.js'
 
 const config = ElysiaRuntime.config;
 const te = ElysiaRuntime.te;
 const ffmpeg = ElysiaRuntime.ffmpeg;
 
-  const execAsync = promisify(exec)
 
   const pluginConfig = {
       name: 'sticker',
@@ -98,7 +97,7 @@ const ffmpeg = ElysiaRuntime.ffmpeg;
       }
 
       const filterStr = filters.join(',')
-      await execAsync(`ffmpeg -i "${inputPath}" -vf "${filterStr}" -y "${outputPath}"`)
+      await runFfmpeg(["-y", "-hide_banner", "-i", inputPath, "-vf", filterStr, outputPath], { timeoutMs: 120000 })
   }
 
   async function processVideo(inputPath, outputPath, options) {
@@ -121,7 +120,7 @@ const ffmpeg = ElysiaRuntime.ffmpeg;
       }
 
       const filterStr = filters.join(',')
-      await execAsync(`ffmpeg -i "${inputPath}" -vf "${filterStr}" -c:a copy -y "${outputPath}"`)
+      await runFfmpeg(["-y", "-hide_banner", "-i", inputPath, "-vf", filterStr, "-c:a", "copy", outputPath], { timeoutMs: 180000 })
   }
 
   async function handler(m, { sock, config: botConfig }) {
@@ -166,7 +165,7 @@ const ffmpeg = ElysiaRuntime.ffmpeg;
           }
 
           if (isVideo) {
-              const tempDir = path.join(process.cwd(), 'database', 'tmp')
+              const tempDir = getRuntimeTempDir('tmp')
               if (!fs.existsSync(tempDir)) {
                   fs.mkdirSync(tempDir, { recursive: true })
               }
@@ -175,8 +174,10 @@ const ffmpeg = ElysiaRuntime.ffmpeg;
               fs.writeFileSync(tempVideo, buffer)
 
               try {
-                  const { stdout } = await execAsync(`ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 "${tempVideo}"`)
-                  const duration = parseFloat(stdout.trim())
+                  const probe = await runFfmpeg(["-hide_banner", "-i", tempVideo, "-t", "0.001", "-f", "null", "-"], { timeoutMs: 20000 })
+                  const diagnostic = String(probe.stderr || probe.stdout || "")
+                  const match = diagnostic.match(/Duration:\\s*(\\d+):(\\d+):(\\d+(?:\\.\\d+)?)/)
+                  const duration = match ? Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3]) : 0
 
                   if (duration > 10) {
                       await m.reply(`❌ Video terlalu panjang!\n\n> Durasi: ${duration.toFixed(1)} detik\n> Maksimal: 10 detik`)
@@ -184,7 +185,7 @@ const ffmpeg = ElysiaRuntime.ffmpeg;
                       if (fs.existsSync(tempVideo)) fs.unlinkSync(tempVideo)
                       return
                   }
-              } catch (e) {}
+              } catch (e) { throw e }
 
               if (fs.existsSync(tempVideo)) fs.unlinkSync(tempVideo)
           }
@@ -195,7 +196,7 @@ const ffmpeg = ElysiaRuntime.ffmpeg;
           const hasProcessing = options.crop || options.resize || options.circle || options.rounded
 
           if (hasProcessing) {
-              const tempDir = path.join(process.cwd(), 'database', 'tmp')
+              const tempDir = getRuntimeTempDir('tmp')
               if (!fs.existsSync(tempDir)) {
                   fs.mkdirSync(tempDir, { recursive: true })
               }
@@ -213,7 +214,7 @@ const ffmpeg = ElysiaRuntime.ffmpeg;
                       await processVideo(inputPath, outputPath, options)
                   }
                   buffer = fs.readFileSync(outputPath)
-              } catch (e) {}
+              } catch (e) { throw e }
 
               if (fs.existsSync(inputPath)) fs.unlinkSync(inputPath)
               if (fs.existsSync(outputPath)) fs.unlinkSync(outputPath)
