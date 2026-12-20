@@ -32,6 +32,31 @@ jobs:
           path: ffmpeg-kit-next
           fetch-depth: 1
 
+      - name: Add retries for transient Maven failures during AAR packaging
+        working-directory: ffmpeg-kit-next
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path("android.sh")
+          source = path.read_text()
+          old = './gradlew ffmpeg-kit-next-android-lib:clean ffmpeg-kit-next-android-lib:assembleRelease ffmpeg-kit-next-android-lib:testReleaseUnitTest 1>>"${BASEDIR}"/build.log 2>&1'
+          new = '''GRADLE_STATUS=1
+          for attempt in 1 2 3; do
+            ./gradlew ffmpeg-kit-next-android-lib:clean ffmpeg-kit-next-android-lib:assembleRelease ffmpeg-kit-next-android-lib:testReleaseUnitTest 1>>"${BASEDIR}"/build.log 2>&1
+            GRADLE_STATUS=$?
+            if [ "$GRADLE_STATUS" -eq 0 ]; then break; fi
+            echo "Gradle AAR attempt $attempt failed with status $GRADLE_STATUS" >>"${BASEDIR}"/build.log
+            if [ "$attempt" -lt 3 ]; then sleep $((attempt * 30)); fi
+          done
+          if [ "$GRADLE_STATUS" -ne 0 ]; then
+            echo "Gradle AAR build failed after 3 attempts." >>"${BASEDIR}"/build.log
+            exit 1
+          fi'''
+          if old not in source:
+              raise SystemExit("Expected upstream Gradle AAR command was not found; refusing an unsafe patch.")
+          path.write_text(source.replace(old, new, 1))
+          PY
+
       - name: Install Nix
         uses: DeterminateSystems/nix-installer-action@main
 
