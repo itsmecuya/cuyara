@@ -11,12 +11,10 @@ import { randomBytes } from "node:crypto";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
+import { runFfmpeg } from "../../src/lib/system/ffmpeg-loader.js";
 import sharp from "sharp";
 import { extractUrlFromMessage, fetchAudioFromUrl } from "../../src/lib/features/url-audio-fetcher.js";
 
-const execFileAsync = promisify(execFile);
 const {
   proto,
   prepareWAMessageMedia,
@@ -156,7 +154,7 @@ async function convertAudioToOggOpus(buffer) {
   const outPath = path.join(os.tmpdir(), `as_out_${tmpId}.ogg`);
   try {
     await fs.writeFile(inPath, buffer);
-    const { stderr } = await execFileAsync("ffmpeg", [
+    const { stderr } = await runFfmpeg([
       "-y",
       "-i", inPath,
       "-vn",
