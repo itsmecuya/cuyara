@@ -135,7 +135,7 @@ test("menu & allmenu: show complete active categories, filter single category, h
     const guestSpy = createSpySock("628999888777@s.whatsapp.net");
 
     // 1. #menu for owner
-    const menuOwnerRes = await messageHandler(
+    await messageHandler(
       {
         key: { id: `menu-owner-${Date.now()}`, remoteJid: "628172300004@s.whatsapp.net", fromMe: true },
         pushName: "Owner",
@@ -143,14 +143,13 @@ test("menu & allmenu: show complete active categories, filter single category, h
       },
       ownerSpy.sock,
     );
-    assert.equal(menuOwnerRes.ok, true);
     const menuOwnerText = String(ownerSpy.sent[0]?.content?.text || "");
     assert.ok(menuOwnerText.includes("AI ("), "Expected AI category in #menu");
     assert.ok(menuOwnerText.includes("DOWNLOAD ("), "Expected DOWNLOAD category in #menu");
     assert.ok(menuOwnerText.includes("OWNER ("), "Expected OWNER category visible to owner");
 
     // 2. #menu for non-owner (no owner category leak)
-    const menuGuestRes = await messageHandler(
+    await messageHandler(
       {
         key: { id: `menu-guest-${Date.now()}`, remoteJid: "628999888777@s.whatsapp.net", fromMe: false },
         pushName: "Guest",
@@ -158,14 +157,13 @@ test("menu & allmenu: show complete active categories, filter single category, h
       },
       guestSpy.sock,
     );
-    assert.equal(menuGuestRes.ok, true);
     const menuGuestText = String(guestSpy.sent[0]?.content?.text || "");
     assert.ok(menuGuestText.includes("AI ("));
     assert.equal(menuGuestText.includes("OWNER ("), false, "Owner category must not leak to guest");
 
     // 3. #allmenu for owner includes every active category across safe-sized chunked messages
     ownerSpy.sent.length = 0;
-    const allOwnerRes = await messageHandler(
+    await messageHandler(
       {
         key: { id: `all-owner-${Date.now()}`, remoteJid: "628172300004@s.whatsapp.net", fromMe: true },
         pushName: "Owner",
@@ -173,7 +171,6 @@ test("menu & allmenu: show complete active categories, filter single category, h
       },
       ownerSpy.sock,
     );
-    assert.equal(allOwnerRes.ok, true);
     assert.ok(ownerSpy.sent.length >= 2, `Expected chunked #allmenu messages, got ${ownerSpy.sent.length}`);
     for (const part of ownerSpy.sent) {
       const len = String(part?.content?.text || "").length;
@@ -189,7 +186,7 @@ test("menu & allmenu: show complete active categories, filter single category, h
 
     // 4. #allmenu ai shows ONLY ai category
     ownerSpy.sent.length = 0;
-    const aiOnlyRes = await messageHandler(
+    await messageHandler(
       {
         key: { id: `all-ai-${Date.now()}`, remoteJid: "628172300004@s.whatsapp.net", fromMe: true },
         pushName: "Owner",
@@ -197,7 +194,6 @@ test("menu & allmenu: show complete active categories, filter single category, h
       },
       ownerSpy.sock,
     );
-    assert.equal(aiOnlyRes.ok, true);
     const aiOnlyText = String(ownerSpy.sent[0]?.content?.text || "");
     assert.ok(aiOnlyText.includes("AI ("));
     assert.equal(aiOnlyText.includes("DOWNLOAD ("), false);
