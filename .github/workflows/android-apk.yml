@@ -192,11 +192,19 @@ jobs:
             "$DEST/node_modules/ffmpeg-static" \
             "$DEST/node_modules/@roamhq/wrtc" \
             "$DEST/node_modules/@roamhq/wrtc-"*
-          # Strip any stray desktop native binaries from bundled assets
+          # Strip known native-addon files and any remaining Linux x86-64 ELF payloads
+          # from the JS bundle. The Android runtime is supplied separately as ARM64 libnode.so.
           find "$DEST" -type f \( -name "*.node" -o -name "*.dll" -o -name "*.dylib" -o -name "*.exe" \) -delete
-          # Verify no Linux x86-64 ELF binary leaked into assets
+          while IFS= read -r -d '' candidate; do
+            description="$(file -b "$candidate" 2>/dev/null || true)"
+            if [[ "$description" == *"ELF 64-bit LSB"* && "$description" == *"x86-64"* ]]; then
+              echo "Removing incompatible x86-64 native payload: $candidate"
+              rm -f "$candidate"
+            fi
+          done < <(find "$DEST/node_modules" -type f -print0)
+          # Fail closed if an incompatible desktop binary remains anywhere in assets.
           if find "$DEST" -type f -exec file {} + 2>/dev/null | grep -q "ELF.*x86-64"; then
-            echo "::error::Binary Linux x86-64 terdeteksi di asset Android!"
+            echo "::error::Binary Linux x86-64 masih terdeteksi di asset Android setelah pembersihan!"
             exit 1
           fi
 
