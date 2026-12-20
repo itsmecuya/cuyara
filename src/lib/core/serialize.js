@@ -435,14 +435,17 @@ function buttonReplyInfo(msg, mtype) {
             : {};
         const sd = parsed.selectionDetails || nested.selectionDetails || {};
         const sdReply = sd?.single_select?.reply || sd?.single_select || {};
+        // Native Flow often puts the selected row in selectionDetails while
+        // paramsJson.title is only the generic picker heading ("Menu").
         const label = String(
-          parsed.display_text ??
-            parsed.title ??
+          sdReply.title ??
+            sdReply.display_text ??
+            sdReply.name ??
             nested.display_text ??
             nested.title ??
-            sdReply.title ??
-            sdReply.display_text ??
+            parsed.display_text ??
             msg.body?.text ??
+            parsed.title ??
             "",
         );
         const rawId =
@@ -572,18 +575,24 @@ function rememberButtons(messageId, buttons) {
   }
 }
 
-function resolveButtonFromQuote(contextInfo, label) {
-  const want = _normLabel(label);
-  if (!want || !contextInfo) return "";
+function resolveButtonFromQuote(contextInfo, selectedValue) {
+  const raw = sanitizeSelectedId(selectedValue);
+  if (!raw || !contextInfo) return "";
+  const want = _normLabel(raw);
+  const coreWant = _coreLabel(raw);
   const pools = [
     quotedButtons(contextInfo.quotedMessage),
     sentButtonStore.get(contextInfo.stanzaId) || [],
   ];
   for (const pool of pools) {
-    const hit = pool.find(
-      (b) => _normLabel(b.label) === want || String(b.id) === String(label),
-    );
-    if (hit) return String(hit.id);
+    const hit = pool.find((b) => {
+      const id = sanitizeSelectedId(b?.id);
+      const label = String(b?.label || "");
+      return (id && id === raw) ||
+        (_normLabel(label) && _normLabel(label) === want) ||
+        (_coreLabel(label) && coreWant && _coreLabel(label) === coreWant);
+    });
+    if (hit?.id) return String(hit.id);
   }
   return "";
 }
@@ -1043,17 +1052,18 @@ async function serialize(sock, msg, store = {}) {
 
   m.body = getMessageBody(messageData, m.type);
   m.isButtonReply = false;
-  if (!m.fromMe && (BUTTON_RESPONSE_TYPES.has(m.type) || msgContextInfo?.quotedMessage)) {
-    const isBtnType = BUTTON_RESPONSE_TYPES.has(m.type);
-    const info = isBtnType ? buttonReplyInfo(m.msg, m.type) : { id: "", label: m.body };
-    if (!info.id && msgContextInfo?.quotedMessage) {
-      const resolvedId = resolveButtonFromQuote(msgContextInfo, info.label || m.body);
-      if (resolvedId) {
-        m.body = resolvedId;
-        m.isButtonReply = true;
-      }
-    } else if (info.id) {
+  if (!m.fromMe && BUTTON_RESPONSE_TYPES.has(m.type)) {
+    const info = buttonReplyInfo(m.msg, m.type);
+    // Never execute a client-supplied button ID directly. Resolve it only
+    // against rows in the quoted bot message (or its stanza-scoped cache).
+    const selected = info.id || info.label || m.body;
+    const resolvedId = resolveButtonFromQuote(msgContextInfo, selected);
+    if (resolvedId) {
+      m.body = resolvedId;
       m.isButtonReply = true;
+    } else {
+      // Keep an unverified response as ordinary text; do not dispatch it.
+      m.body = info.label || "";
     }
   }
 
