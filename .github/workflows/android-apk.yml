@@ -59,8 +59,8 @@ on:
 
 env:
   BUILD_TYPE: ${{ inputs.build_type || 'debug' }}
-  VERSION_NAME: ${{ inputs.version_name || '1.0.0' }}
-  VERSION_CODE: ${{ inputs.version_code || '1' }}
+  VERSION_NAME: ${{ env.VERSION_NAME }}
+  VERSION_CODE: ${{ env.VERSION_CODE }}
   LIBNODE_RUN_ID: ${{ inputs.libnode_run_id || '50567794644' }}
 
 permissions:
@@ -68,12 +68,12 @@ permissions:
   actions: read
 
 concurrency:
-  group: android-apk-${{ github.ref }}-${{ env.BUILD_TYPE }}
+  group: android-apk-${{ github.ref }}-${{ inputs.build_type || 'debug' }}
   cancel-in-progress: true
 
 jobs:
   build-android:
-    name: Build CUYARA Pro (${{ env.BUILD_TYPE }})
+    name: Build CUYARA Pro (${{ inputs.build_type || 'debug' }})
     runs-on: ubuntu-24.04
     timeout-minutes: 40
 
@@ -138,10 +138,10 @@ jobs:
           gradle-version: "8.10.2"
 
       - name: Optional — Download libnode.so artifact from Phase 2B run
-        if: ${{ inputs.libnode_run_id != '' }}
+        if: ${{ env.LIBNODE_RUN_ID != '' }}
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: ${{ inputs.libnode_run_id }}
+          RUN_ID: ${{ env.LIBNODE_RUN_ID }}
         run: |
           mkdir -p android/app/src/main/cpp/prebuilt/arm64-v8a
           gh run download "$RUN_ID" \
