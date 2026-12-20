@@ -335,8 +335,14 @@ class NativeMediaBridge(context: Context) {
           setShadowLayer(3f, 1f, 2f, Color.BLACK)
         }
         val x = width / 2f
-        val baseline = (height / 2f) - (paint.ascent() + paint.descent()) / 2f
-        canvas.drawText(text, x, baseline, paint)
+        val lines = text.split('\n').take(32)
+        val lineHeight = fontSizePx * 1.25f
+        val totalTextHeight = lineHeight * lines.size
+        val firstBaseline = (height - totalTextHeight) / 2f - paint.ascent()
+        lines.forEachIndexed { index, line ->
+          val safeLine = if (line.length > 96) line.take(93) + "..." else line
+          canvas.drawText(safeLine, x, firstBaseline + index * lineHeight, paint)
+        }
       }
       val output = File(mediaDir, "sticker-${UUID.randomUUID()}.png")
       FileOutputStream(output).use { stream ->
