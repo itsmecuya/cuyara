@@ -23,7 +23,6 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
-import org.json.JSONArray
 import org.json.JSONObject
 
 /**
@@ -167,16 +166,19 @@ class NativeMediaBridge(context: Context) {
         val array = data.getJSONArray("arguments")
         val args = (0 until array.length()).map { array.getString(it) }
         val sessionId = executeFfmpegAsync(args) { result ->
-          jobs[result.sessionId] = JSONObject()
-            .put("status", if (result.success) "success" else "failed")
-            .put("sessionId", result.sessionId)
-            .put("returnCode", result.returnCode)
-            .put("output", result.output)
-            .put("error", result.error)
+          storeJob(
+            result.sessionId,
+            JSONObject()
+              .put("status", if (result.success) "success" else "failed")
+              .put("sessionId", result.sessionId)
+              .put("returnCode", result.returnCode)
+              .put("output", result.output)
+              .put("error", result.error),
+          )
         }
-        jobs[sessionId] = jobs[sessionId] ?: JSONObject()
-          .put("status", "running")
-          .put("sessionId", sessionId)
+        if (!jobs.containsKey(sessionId)) {
+          storeJob(sessionId, JSONObject().put("status", "running").put("sessionId", sessionId))
+        }
         202 to JSONObject().put("ok", true).put("sessionId", sessionId).put("status", "running")
       }
 
@@ -193,12 +195,19 @@ class NativeMediaBridge(context: Context) {
         val sessionId = data.optLong("sessionId", -1L)
         require(sessionId > 0L) { "Session ID tidak valid." }
         cancelFfmpeg(sessionId)
-        jobs[sessionId] = JSONObject().put("status", "cancelled").put("sessionId", sessionId)
+        storeJob(sessionId, JSONObject().put("status", "cancelled").put("sessionId", sessionId))
         200 to JSONObject().put("ok", true).put("sessionId", sessionId)
       }
 
       else -> 404 to JSONObject().put("ok", false).put("error", "Route tidak ditemukan.")
     }
+  }
+
+  private fun storeJob(sessionId: Long, value: JSONObject) {
+    if (jobs.size >= 128 && !jobs.containsKey(sessionId)) {
+      jobs.keys.minOrNull()?.let { jobs.remove(it) }
+    }
+    jobs[sessionId] = value
   }
 
   private fun constantTimeEquals(left: String, right: String): Boolean =
