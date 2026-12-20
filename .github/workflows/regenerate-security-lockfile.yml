@@ -15,6 +15,9 @@ on:
       - tests/runtime-core.test.mjs
       - bot-runtime.js
       - src/handler.js
+      - src/lib/system/ffmpeg-loader.js
+      - plugins/tools/stabilize.js
+      - plugins/convert/audiosticker.js
       - src/lib/system/auto-backup.js
       - plugins/owner/backupsc.js
       - src/lib/data/store-backup.js
