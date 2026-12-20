@@ -624,6 +624,7 @@ test("shared FFmpeg runner translates libx264 jobs to MediaCodec before invoking
 test("regular sticker commands use the shared Android-native FFmpeg pipeline", async () => {
   const fs = await import("node:fs");
   const plugin = fs.readFileSync("plugins/sticker/sticker.js", "utf8");
+  const sticker2 = fs.readFileSync("plugins/sticker/sticker2.js", "utf8");
   const socket = fs.readFileSync("src/lib/core/socket.js", "utf8");
   assert.match(plugin, /runFfmpeg/);
   assert.match(plugin, /getRuntimeTempDir/);
@@ -645,6 +646,11 @@ test("regular sticker pipeline uses FFmpegKitNext and always cleans temporary me
   assert.match(plugin, /finally\s*\{/);
   assert.match(plugin, /Gagal membuat stiker:.*error\?\.message/);
   assert.doesNotMatch(plugin, /node:child_process|promisify|execAsync|ffprobe -v/);
+  assert.match(sticker2, /runFfmpeg/);
+  assert.match(sticker2, /-c:v",\s*"libwebp"/);
+  assert.match(sticker2, /-c:a",\s*"libopus"/);
+  assert.match(sticker2, /Duration:\\s\*\(\\d\+\)/);
+  assert.doesNotMatch(sticker2, /child_process|execFileAsync/);
   assert.match(socket, /processImageWithFfmpeg/);
   assert.match(socket, /-c:v", "libwebp"/);
   assert.match(socket, /runFfmpeg\(\[/);
