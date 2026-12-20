@@ -69,6 +69,7 @@ test("auto-follow batch preserves configured channels and handles already-follow
     newsletterFollow: async (id) => {
       followed.push(id);
       if (id === "120363000000000003@newsletter") throw new Error("Simulated follow failure");
+      subscribed.add(id);
     },
   };
   const acc = { label: "TestAccount", sock, manualStop: false };
