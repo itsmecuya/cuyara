@@ -110,12 +110,15 @@ jobs:
             if [[ -z "$RUN_ID" ]]; then
               RUN_ID="$(gh run list --workflow build-ffmpegkitnext-android.yml --branch main --limit 10 --json databaseId,status,conclusion --jq '[.[] | select(.status == "completed" and .conclusion == "success")][0].databaseId // empty')"
             fi
+            if [[ -z "$RUN_ID" ]]; then
+              RUN_ID="$(gh run list --workflow build-ffmpegkitnext-android.yml --branch security/transitive-dependency-overrides --limit 10 --json databaseId,status,conclusion --jq '[.[] | select(.status == "completed" and .conclusion == "success")][0].databaseId // empty')"
+            fi
             if [[ -n "$RUN_ID" ]]; then break; fi
             echo "Waiting for a successful FFmpegKitNext ARM64 + libwebp artifact (attempt $attempt/60)..."
             sleep 30
           done
           if [[ -z "$RUN_ID" ]]; then
-            echo "::error::No successful FFmpegKitNext ARM64 + libwebp artifact was available from this PR branch or main."
+            echo "::error::No successful FFmpegKitNext ARM64 + libwebp artifact was available from this PR branch, main, or the verified dependency branch."
             exit 1
           fi
           echo "Using FFmpegKitNext artifact from workflow run $RUN_ID"
