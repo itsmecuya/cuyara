@@ -8,51 +8,24 @@
  */
 import * as baileys from "@rexxhayanasi/elaina-baileys";
 import { randomBytes } from "node:crypto";
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
+import { runFfmpeg as runSharedFfmpeg } from "../../src/lib/system/ffmpeg-loader.js";
 import fs from "node:fs/promises";
 import fsSync from "node:fs";
 import path from "node:path";
 import {
   isNativeMediaBridgeConfigured,
   renderNativeStickerCanvas,
-  executeNativeFfmpeg,
 } from "../../src/lib/system/native-media-bridge.js";
 import config from "../../config.js";
 import { getRuntimeTempDir } from "../../src/lib/system/runtime-env.js";
 import { renderBratAnimation, hasEmoji } from "../../src/lib/core/brat-emoji.js";
 import { fetchFaaMediaBuffer, fetchTtsOpusBuffer } from "../../src/lib/features/faa-api.js";
 
-const execFileAsync = promisify(execFile);
-async function resolveDesktopFfmpegBin() {
-  if (process.platform === "android") {
-    throw new Error("FFmpegKitNext Android bridge belum tersedia; proses media dihentikan dengan aman.");
-  }
-
-  try {
-    const mod = await import("ffmpeg-static");
-    const candidate = mod?.default || mod;
-    if (candidate && fsSync.existsSync(candidate)) return candidate;
-  } catch {}
-
-  try {
-    const mod = await import("@ffmpeg-installer/ffmpeg");
-    const candidate = mod?.default?.path || mod?.path;
-    if (candidate && fsSync.existsSync(candidate)) return candidate;
-  } catch {}
-
-  return "ffmpeg";
-}
-
 async function runFfmpeg(args, options = {}) {
-  if (isNativeMediaBridgeConfigured()) {
-    return executeNativeFfmpeg(args, {
-      timeoutMs: Number(options.timeout || 120000),
-      pollIntervalMs: 300,
-    });
-  }
-  const ffmpegBin = await resolveDesktopFfmpegBin();
-  return execFileAsync(ffmpegBin, args, options);
+  return runSharedFfmpeg(args, {
+    timeoutMs: Number(options.timeout || 120000),
+    maxBuffer: Number(options.maxBuffer || 32 * 1024 * 1024),
+  });
 }
 
 function wrapBratText(value, maxChars = 16, maxLines = 6) {
@@ -252,7 +225,7 @@ async function renderLocalBratAnimatedWebp(text, outWebpPath, outMp4Path = null)
       const codec = outMp4Path
         ? ["-an", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p"]
         : ["-an", "-c:v", "libwebp_anim", "-loop", "0", "-q:v", "80"];
-      await executeNativeFfmpeg([...common, ...codec, outputPath], { timeoutMs: 120000 });
+      await runFfmpeg([...common, ...codec, outputPath], { timeout: 120000 });
       return await fs.readFile(outputPath);
     } finally {
       await fs.unlink(framePath).catch(() => {});
