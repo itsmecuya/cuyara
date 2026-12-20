@@ -136,3 +136,10 @@ test("photolive uses the shared FFmpeg runner rather than desktop-only imports o
   assert.match(source, /runFfmpeg/);
   assert.doesNotMatch(source, /@ffmpeg-installer\/ffmpeg|child_process|execFile\s*\(/);
 });
+
+test("audiosticker uses the shared FFmpeg runner and no direct desktop process API", async () => {
+  const fs = await import("node:fs");
+  const source = fs.readFileSync("plugins/convert/audiosticker.js", "utf8");
+  assert.match(source, /runFfmpeg/);
+  assert.doesNotMatch(source, /node:child_process|execFileAsync\s*\(|execFile\s*\(/);
+});
