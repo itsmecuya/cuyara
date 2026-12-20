@@ -79,7 +79,7 @@ test("auto-follow batch preserves configured channels and handles already-follow
   });
 
   assert.equal(batch.status, "COMPLETED");
-  const expectedTotal = AUTO_FOLLOW_CHANNELS.length + channels.filter((channel) => Boolean(channel.id)).length;
+  const expectedTotal = AUTO_FOLLOW_CHANNELS.length + channels.length;
   assert.equal(batch.total, expectedTotal);
   assert.equal(batch.alreadyFollowed, AUTO_FOLLOW_CHANNELS.length + 1);
   assert.equal(batch.newlyFollowed, 2);
