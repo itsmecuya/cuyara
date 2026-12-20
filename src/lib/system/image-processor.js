@@ -8,12 +8,15 @@ import os from "node:os";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
 import { runFfmpeg } from "./ffmpeg-loader.js";
+import { getRuntimeTempDir } from "./runtime-env.js";
 
 async function withImageTempFiles(inputBuffer, operation) {
   if (!Buffer.isBuffer(inputBuffer) || inputBuffer.length === 0) {
     throw new TypeError("Buffer gambar kosong atau tidak valid.");
   }
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "cuyara-image-"));
+  const tempRoot = getRuntimeTempDir("tmp");
+  await fs.mkdir(tempRoot, { recursive: true });
+  const dir = await fs.mkdtemp(path.join(tempRoot, "cuyara-image-"));
   const inputPath = path.join(dir, randomBytes(8).toString("hex") + ".img");
   const outputPath = path.join(dir, "output.jpg");
   try {
