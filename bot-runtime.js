@@ -1759,22 +1759,28 @@ function getFavoritePluginSet() {
 }
 
 export function listPlugins() {
-  const seen = new Set();
+  const seenCommands = new Set();
   const favorites = getFavoritePluginSet();
   const out = [];
   for (const p of getAllPlugins()) {
     const meta = p?.config || {};
-    const name = String(meta.name || "").toLowerCase();
-    if (!name || seen.has(name)) continue;
-    seen.add(name);
-    const stat = runtime.pluginStats[name] || { runs: 0, errors: 0, lastUsed: 0 };
+    const originalName = String(meta.name || "").toLowerCase();
+    const commandName = String(meta.runtimeCommand || originalName).toLowerCase();
+    if (!originalName || !commandName || seenCommands.has(commandName)) continue;
+    seenCommands.add(commandName);
+    const stat = runtime.pluginStats[originalName] || { runs: 0, errors: 0, lastUsed: 0 };
+    const usage = commandName !== originalName
+      ? `.${commandName}`
+      : meta.usage || `.${commandName}`;
     out.push({
-      name,
+      name: commandName,
+      originalName,
+      commandName,
       category: String(meta.category || "other").toLowerCase(),
       alias: Array.isArray(meta.alias) ? meta.alias : [],
       description: meta.description || "",
-      usage: meta.usage || `.${name}`,
-      example: meta.example || meta.usage || `.${name}`,
+      usage,
+      example: commandName !== originalName ? usage : meta.example || meta.usage || usage,
       cooldown: Number(meta.cooldown || 0),
       energi: Number(meta.energi || 0),
       isOwner: Boolean(meta.isOwner),
@@ -1782,7 +1788,7 @@ export function listPlugins() {
       isGroup: Boolean(meta.isGroup),
       isPrivate: Boolean(meta.isPrivate),
       isEnabled: true,
-      isFavorite: favorites.has(name),
+      isFavorite: favorites.has(originalName),
       runs: Number(stat.runs || 0),
       errors: Number(stat.errors || 0),
       lastUsed: Number(stat.lastUsed || 0),
