@@ -12,6 +12,7 @@ import crypto from "crypto";
 import { downloadContentFromMessage } from "@rexxhayanasi/elaina-baileys";
 import { runFfmpeg } from "../../src/lib/system/ffmpeg-loader.js";
 import { ElysiaRuntime } from "../../src/lib/system/bridge.js";
+import { getRuntimeTempDir } from "../../src/lib/system/runtime-env.js";
 
 const webp2mp4 = ElysiaRuntime.webp2mp4;
 const ffmpeg = ElysiaRuntime.ffmpeg;
@@ -106,7 +107,7 @@ async function fetchBufferIfUrl(out) {
 }
 
 async function muxVideoWithAudio(videoBuf, audioBuf) {
-  const tempDir = path.join(process.cwd(), "storage", "temp");
+  const tempDir = getRuntimeTempDir("tmp");
   fs.mkdirSync(tempDir, { recursive: true });
   const id = crypto.randomBytes(6).toString("hex");
   const vidIn = path.join(tempDir, `tovid_v_${id}.mp4`);
