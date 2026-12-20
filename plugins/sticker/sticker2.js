@@ -8,16 +8,13 @@
  */
 import * as baileys from "@rexxhayanasi/elaina-baileys";
 import { randomBytes } from "node:crypto";
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
 import fs from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
-import sharp from "sharp";
 import config from "../../config.js";
 import { extractUrlFromMessage, fetchAudioFromUrl, fetchVideoFromUrl } from "../../src/lib/features/url-audio-fetcher.js";
-import ffmpegInstaller from "@ffmpeg-installer/ffmpeg";
-const FFMPEG_BIN = ffmpegInstaller?.path || "ffmpeg";
+import { runFfmpeg } from "../../src/lib/system/ffmpeg-loader.js";
+import { processImageWithFfmpeg } from "../../src/lib/system/image-processor.js";
 
 const {
   prepareWAMessageMedia,
@@ -43,7 +40,6 @@ const pluginConfig = {
   isEnabled: true,
 };
 
-const execFileAsync = promisify(execFile);
 const MAX_DURATION = 60;
 
 function patchProtoInstance(p) {
@@ -343,25 +339,21 @@ async function addStickerExif(webpBuffer, packname, author) {
 async function probeVideoMeta(inPath, fallbackSeconds = 0) {
   let duration = fallbackSeconds || 0;
   let hasAudio = true;
-
+  let diagnostic = "";
   try {
-    const { stdout } = await execFileAsync("ffprobe", [
-      "-v", "error",
-      "-show_entries", "format=duration:stream=codec_type",
-      "-of", "json",
-      inPath,
-    ]);
-    const parsed = JSON.parse(stdout || "{}");
-    const durVal = parseFloat(parsed?.format?.duration);
-    if (Number.isFinite(durVal) && durVal > 0) {
-      duration = durVal;
-    }
-    if (Array.isArray(parsed?.streams)) {
-      hasAudio = parsed.streams.some((s) => s.codec_type === "audio");
-    }
-  } catch {}
-
-  return { duration, hasAudio };
+    const result = await runFfmpeg([
+      "-hide_banner", "-i", inPath, "-t", "0.001", "-f", "null", "-"
+    ], { timeoutMs: 15000 });
+    diagnostic = String(result.stderr || result.stdout || "");
+  } catch (error) {
+    diagnostic = String(error?.stderr || error?.session?.output || error?.message || "");
+  }
+  const match = diagnostic.match(/Duration:\\s*(\\d+):(\\d+):(\\d+(?:\\.\\d+)?)/);
+  if (match) {
+    duration = Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3]);
+  }
+  hasAudio = /Audio:/i.test(diagnostic);
+  return { duration: duration || fallbackSeconds || 0, hasAudio };
 }
 
 function parseFfmpegDuration(stderrText) {
@@ -390,7 +382,7 @@ async function convertVideoToSquareWebp(inPath, outPath, cutDuration = MAX_DURAT
       size < 512
         ? `scale=${size}:${size}:force_original_aspect_ratio=increase:flags=lanczos,crop=${size}:${size},scale=512:512:flags=fast_bilinear`
         : `scale=512:512:force_original_aspect_ratio=increase:flags=lanczos,crop=512:512`;
-    await execFileAsync(FFMPEG_BIN, [
+    await runFfmpeg([
       "-y",
       "-i", inPath,
       "-t", String(cutDuration),
@@ -434,7 +426,7 @@ async function convertVideoToSquareWebp(inPath, outPath, cutDuration = MAX_DURAT
 }
 
 async function extractOggOpusFromVideo(inPath, outPath, cutDuration = MAX_DURATION) {
-  const { stderr } = await execFileAsync(FFMPEG_BIN, [
+  const { stderr } = await runFfmpeg([
     "-y",
     "-i", inPath,
     "-vn",
@@ -570,11 +562,10 @@ async function handler(m, { sock, config: botConfig }) {
 
       let rawWebp = rawVisual;
       if (imgStkInfo.kind !== "sticker") {
-        rawWebp = await sharp(rawVisual)
-          .rotate()
-          .resize(512, 512, { fit: "cover", position: "centre" })
-          .webp({ quality: 82 })
-          .toBuffer();
+        rawWebp = await processImageWithFfmpeg(rawVisual, [
+          "-vf", "scale=512:512:force_original_aspect_ratio=increase:flags=lanczos,crop=512:512",
+          "-c:v", "libwebp", "-quality", "82"
+        ], { format: "webp" });
       }
       const isAnim = isWebpBufferAnimated(rawWebp);
       const [stickerBuffer, audioResult] = await Promise.all([
