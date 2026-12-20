@@ -270,3 +270,17 @@ test("basic image tools use the shared native FFmpeg image adapter", async () =>
     assert.doesNotMatch(source, /from ["']sharp["']|require\(["']sharp["']\)/);
   }
 });
+
+test("additional image commands avoid Sharp and use the shared FFmpeg image adapter", async () => {
+  const fs = await import("node:fs");
+  for (const file of [
+    "plugins/sticker/toimg.js",
+    "plugins/tools/cekmeta.js",
+    "plugins/tools/kompres.js",
+    "plugins/convert/audiosticker.js"
+  ]) {
+    const source = fs.readFileSync(file, "utf8");
+    assert.match(source, /processImageWithFfmpeg|probeImageWithFfmpeg/);
+    assert.doesNotMatch(source, /from ["']sharp["']|require\(["']sharp["']\)/);
+  }
+});
