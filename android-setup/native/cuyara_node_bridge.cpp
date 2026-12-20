@@ -169,14 +169,16 @@ namespace {
       tokenCopy = g_internal_token;
       mediaTokenCopy = g_media_bridge_token;
     }
-    for (const std::string* secret : {&tokenCopy, &mediaTokenCopy}) {
-      if (secret->empty()) continue;
+    auto redactSecret = [&text](const std::string& secret) {
+      if (secret.empty()) return;
       size_t pos = 0;
-      while ((pos = text.find(*secret, pos)) != std::string::npos) {
-        text.replace(pos, secret->size(), "[REDACTED]");
+      while ((pos = text.find(secret, pos)) != std::string::npos) {
+        text.replace(pos, secret.size(), "[REDACTED]");
         pos += 10;
       }
-    }
+    };
+    redactSecret(tokenCopy);
+    redactSecret(mediaTokenCopy);
     secureZero(tokenCopy);
     secureZero(mediaTokenCopy);
     return text;
