@@ -424,7 +424,9 @@ const f = ElysiaRuntime.f;
 
       if (isVideo) {
         const videoBuffer = await createBratVideo(inputText, template);
-        const tempPath = path.join(getRuntimeTempDir("tmp"), `bratvid-${Date.now()}.mp4`);
+        const tempDir = getRuntimeTempDir("tmp");
+        fs.mkdirSync(tempDir, { recursive: true });
+        const tempPath = path.join(tempDir, `bratvid-${Date.now()}.mp4`);
         fs.writeFileSync(tempPath, videoBuffer);
 
         await sock.sendVideoAsSticker(m.chat, tempPath, m, {
