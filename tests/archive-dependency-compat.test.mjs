@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import AdmZip from "adm-zip";
-import archiver from "archiver";
+import { ZipArchive } from "archiver";
 
 test("patched adm-zip can create and read ZIP buffers", () => {
   const source = new AdmZip();
@@ -13,7 +13,7 @@ test("patched adm-zip can create and read ZIP buffers", () => {
 
 test("archiver 8 remains compatible with the backup archive stream API", async () => {
   const chunks = [];
-  const archive = archiver("zip", { zlib: { level: 1 } });
+  const archive = new ZipArchive({ zlib: { level: 1 } });
   const completed = new Promise((resolve, reject) => {
     archive.on("data", (chunk) => chunks.push(chunk));
     archive.on("end", resolve);
