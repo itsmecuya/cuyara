@@ -551,3 +551,13 @@ test("Canvas plugins render usable fallbacks when optional reference templates a
   assert.match(attp, /src\/assets\/fonts\/Inter-ExtraBold\.otf/);
   assert.ok(fs.existsSync("src/assets/fonts/Inter-ExtraBold.otf"));
 });
+
+test("Brat animated sticker generation uses native FFmpegKit instead of brat-canvas desktop FFmpeg", async () => {
+  const fs = await import("node:fs");
+  const source = fs.readFileSync("plugins/sticker/bratvid.js", "utf8");
+  assert.match(source, /import\('brat-canvas'\)/);
+  assert.match(source, /runFfmpeg/);
+  assert.match(source, /getRuntimeTempDir\('tmp'\)/);
+  assert.match(source, /frame-%04d\.png/);
+  assert.doesNotMatch(source, /brat-canvas\/video|os\.tmpdir\(\)/);
+});
