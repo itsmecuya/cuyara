@@ -123,7 +123,7 @@ async function handler(m, { sock, text, command, prefix }) {
           outputPath,
         ]);
       } catch {
-        await execFileAsync(FFMPEG_BIN, [
+        await runFfmpeg([
           "-y",
           "-i", inputPath,
           "-vcodec", "libx264",
