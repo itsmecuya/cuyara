@@ -7,8 +7,8 @@
 ————–· 「 YT : @ITSME-CUYA 」·–————
  */
 import axios from "axios";
-import { getSharp } from "../system/sharp-loader.js";
-import { configureFluentFfmpeg } from "../system/ffmpeg-loader.js";
+import { runFfmpeg } from "../system/ffmpeg-loader.js";
+import { processImageWithFfmpeg } from "../system/image-processor.js";
 import { getRuntimeTempDir } from "../system/runtime-env.js";
 import crypto from "crypto";
 import {
@@ -32,7 +32,6 @@ import fs from "fs";
 import path from "path";
 import { downloadMediaMessage, getContentType } from "@rexxhayanasi/elaina-baileys";
 import { addExifToWebp, DEFAULT_METADATA } from "./exif.js";
-import ffmpeg from "fluent-ffmpeg";
 import { config } from "../../../config.js";
 import mime from "mime-types";
 import { sendInteractive, sendButtons } from "./buttons.js";
@@ -70,147 +69,36 @@ async function resolveInput(input) {
 }
 
 async function imageToWebp(buffer) {
+  return processImageWithFfmpeg(buffer, [
+    "-vf", "scale=512:512:force_original_aspect_ratio=decrease,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=0x00000000",
+    "-c:v", "libwebp", "-quality", "80"
+  ], { format: "webp", timeoutMs: 120000 });
+}
+
+async function videoToWebp(buffer) {
+  if (!Buffer.isBuffer(buffer) || buffer.length < 1000) throw new Error("Invalid video buffer");
+  const tempDir = getTempDir();
+  const inputPath = path.join(tempDir, `sticker-video-${crypto.randomUUID()}.mp4`);
+  const outputPath = path.join(tempDir, `sticker-video-${crypto.randomUUID()}.webp`);
   try {
-    return await (
-      await getSharp()
-    )(buffer)
-      .resize(512, 512, {
-        fit: "contain",
-        background: { r: 0, g: 0, b: 0, alpha: 0 },
-      })
-      .webp({ quality: 80 })
-      .toBuffer();
-  } catch (error) {
-    throw new Error("Failed to convert image to webp: " + error.message);
+    fs.writeFileSync(inputPath, buffer);
+    await runFfmpeg([
+      "-y", "-hide_banner", "-i", inputPath, "-t", "6",
+      "-vf", "fps=12,scale='min(512,iw)':'min(512,ih)':force_original_aspect_ratio=decrease,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=0x00000000,setsar=1",
+      "-c:v", "libwebp", "-loop", "0", "-preset", "default", "-an", "-vsync", "0", "-q:v", "50", outputPath
+    ], { timeoutMs: 180000 });
+    const result = fs.readFileSync(outputPath);
+    if (result.length < 100) throw new Error("Output file is empty or invalid");
+    return result;
+  } finally {
+    try { if (fs.existsSync(inputPath)) fs.unlinkSync(inputPath); } catch {}
+    try { if (fs.existsSync(outputPath)) fs.unlinkSync(outputPath); } catch {}
   }
 }
 
-function videoToWebp(buffer) {
-  return new Promise((resolve, reject) => {
-    const tmpDir = getTempDir();
-    const inputPath = path.join(tmpDir, `input_${Date.now()}.mp4`);
-    const outputPath = path.join(tmpDir, `output_${Date.now()}.webp`);
-    if (!buffer || buffer.length < 1000)
-      return reject(new Error("Invalid video buffer"));
-    fs.writeFileSync(inputPath, buffer);
-    const cleanup = () => {
-      try {
-        if (fs.existsSync(inputPath)) fs.unlinkSync(inputPath);
-      } catch {}
-      try {
-        if (fs.existsSync(outputPath)) fs.unlinkSync(outputPath);
-      } catch {}
-    };
-    const timeout = setTimeout(() => {
-      cleanup();
-      reject(new Error("Video conversion timeout"));
-    }, 60000);
-    configureFluentFfmpeg(ffmpeg)
-      .then(() => {
-        ffmpeg(inputPath)
-      .inputOptions(["-y", "-t", "6"])
-      .outputOptions([
-        "-vcodec",
-        "libwebp",
-        "-vf",
-        "fps=12,scale='min(512,iw)':'min(512,ih)':force_original_aspect_ratio=decrease,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=0x00000000,setsar=1",
-        "-loop",
-        "0",
-        "-preset",
-        "default",
-        "-an",
-        "-vsync",
-        "0",
-        "-q:v",
-        "50",
-      ])
-      .toFormat("webp")
-      .on("end", () => {
-        clearTimeout(timeout);
-        try {
-          if (
-            !fs.existsSync(outputPath) ||
-            fs.statSync(outputPath).size < 100
-          ) {
-            cleanup();
-            return reject(new Error("Output file is empty or invalid"));
-          }
-          const webpBuffer = fs.readFileSync(outputPath);
-          cleanup();
-          resolve(webpBuffer);
-        } catch (err) {
-          cleanup();
-          reject(err);
-        }
-      })
-      .on("error", (err) => {
-        clearTimeout(timeout);
-        cleanup();
-        reject(new Error("FFmpeg error: " + err.message));
-      })
-      .save(outputPath);
-      })
-      .catch((err) => {
-        clearTimeout(timeout);
-        cleanup();
-        reject(err);
-      });
-  });
-}
-
 async function simpleImageToWebp(buffer) {
-  await configureFluentFfmpeg(ffmpeg);
-  const tmpDir = getTempDir();
-  const inputPath = path.join(tmpDir, `img_${Date.now()}.png`);
-  const outputPath = path.join(tmpDir, `sticker_${Date.now()}.webp`);
-  fs.writeFileSync(inputPath, buffer);
-  return new Promise((resolve, reject) => {
-    ffmpeg(inputPath)
-      .outputOptions([
-        "-vcodec",
-        "libwebp",
-        "-vf",
-        "scale='min(512,iw)':'min(512,ih)':force_original_aspect_ratio=decrease,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=0x00000000",
-        "-loop",
-        "0",
-        "-preset",
-        "default",
-        "-an",
-        "-vsync",
-        "0",
-      ])
-      .toFormat("webp")
-      .on("end", () => {
-        try {
-          const webpBuffer = fs.readFileSync(outputPath);
-          if (fs.existsSync(inputPath)) fs.unlinkSync(inputPath);
-          if (fs.existsSync(outputPath)) fs.unlinkSync(outputPath);
-          resolve(webpBuffer);
-        } catch (err) {
-          reject(err);
-        }
-      })
-      .on("error", (err) => {
-        if (fs.existsSync(inputPath)) fs.unlinkSync(inputPath);
-        if (fs.existsSync(outputPath)) fs.unlinkSync(outputPath);
-        reject(err);
-      })
-      .save(outputPath);
-  });
+  return imageToWebp(buffer);
 }
-
-// ───────── Tombol native flow ─────────
-// WhatsApp hanya menampilkan tombol interactiveMessage kalau relay menyertakan node <biz>.
-// Banyak fitur memakai sock.relayMessage(...) langsung tanpa node itu -> yang tampil hanya teks + thumbnail.
-// Karena itu node-nya disisipkan otomatis di satu tempat ini untuk semua pemanggil (termasuk jadibot).
-const _WRAPPER_KEYS = [
-  "viewOnceMessage",
-  "viewOnceMessageV2",
-  "viewOnceMessageV2Extension",
-  "documentWithCaptionMessage",
-  "ephemeralMessage",
-  "editedMessage",
-];
 
 function hasNativeFlowButtons(msg, depth = 0) {
   if (!msg || typeof msg !== "object" || depth > 6) return false;
@@ -324,20 +212,7 @@ async function extendSocket(sock) {
 
   sock.sendImageAsSticker = async (jid, input, m, options = {}) => {
     const buffer = await resolveInput(input);
-    let webpBuffer;
-    try {
-      webpBuffer = await (
-        await getSharp()
-      )(buffer)
-        .resize(512, 512, {
-          fit: "contain",
-          background: { r: 0, g: 0, b: 0, alpha: 0 },
-        })
-        .webp({ quality: 80 })
-        .toBuffer();
-    } catch (err) {
-      throw new Error("Failed to convert image: " + err.message);
-    }
+    const webpBuffer = await imageToWebp(buffer);
     try {
       webpBuffer = await addExifToWebp(webpBuffer, {
         packname: options.packname ?? DEFAULT_METADATA.packname,
