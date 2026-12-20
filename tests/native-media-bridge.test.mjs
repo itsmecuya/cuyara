@@ -339,3 +339,22 @@ test("group, menu, premium and rich thumbnail routes avoid Sharp native imports"
     if (file !== "plugins/main/allmenu.js") assert.match(source, /processImageWithFfmpeg/);
   }
 });
+
+test("Android bundle retains the official NAPI Canvas ARM64 addon", async () => {
+  const fs = await import("node:fs");
+  const lock = JSON.parse(fs.readFileSync("package-lock.json", "utf8"));
+  const canvasVersion = lock.packages["node_modules/@napi-rs/canvas"].version;
+  const androidCanvas = lock.packages["node_modules/@napi-rs/canvas-android-arm64"];
+  assert.equal(androidCanvas.version, canvasVersion);
+  assert.ok(androidCanvas.cpu.includes("arm64"));
+  assert.ok(androidCanvas.os.includes("android"));
+
+  const workflow = fs.readFileSync(".github/workflows/android-apk.yml", "utf8");
+  assert.match(workflow, /@napi-rs\/canvas-android-arm64/);
+  assert.match(workflow, /! -path .*canvas-android-arm64/);
+  assert.match(workflow, /CANVAS_TARBALL/);
+
+  const audit = fs.readFileSync("scripts/check-android-compat.mjs", "utf8");
+  assert.doesNotMatch(audit, /const forbiddenPackages = \[[\s\S]*?"@napi-rs\/canvas"/);
+  assert.match(audit, /NAPI Canvas Android ARM64 binary/);
+});
