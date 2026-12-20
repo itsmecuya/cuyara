@@ -37,17 +37,14 @@ async function compressImage(buf, targetKb = 0) {
   const meta = await probeImageWithFfmpeg(buf);
   const maxW = meta.width && meta.width > 1600 ? 1600 : meta.width || 1280;
   const targetBytes = targetKb > 0 ? Math.max(15, Math.min(targetKb, 5000)) * 1024 : 0;
-  let width = maxW;
+  const qualities = targetBytes > 0 ? [8, 13, 18, 23, 28, 31] : [15];
   let out = buf;
-  const qualities = targetBytes > 0 ? [8, 14, 20, 26, 30] : [15];
 
-  for (let step = 0; step < (targetBytes > 0 ? 6 : 1); step++) {
-    for (const q of qualities) {
-      const scale = `scale='min(${Math.round(width)},iw)':-2:flags=lanczos`;
-      out = await processImageWithFfmpeg(buf, ["-vf", scale, "-q:v", String(q)]);
-      if (!targetBytes || out.length <= targetBytes) return out;
-    }
-    width = Math.max(320, width * 0.78);
+  for (let step = 0; step < qualities.length; step++) {
+    const width = Math.max(320, Math.round(maxW * Math.pow(0.88, step)));
+    const scale = `scale='min(${width},iw)':-2:flags=lanczos`;
+    out = await processImageWithFfmpeg(buf, ["-vf", scale, "-q:v", String(qualities[step])]);
+    if (!targetBytes || out.length <= targetBytes) return out;
   }
   return out;
 }
