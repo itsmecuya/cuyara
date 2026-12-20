@@ -230,7 +230,7 @@ test("Corrupt creds.json recovers from .bak, and corrupt without backup is never
 });
 
 test("Isolated runtime: stopAccount preserves creds, logoutAccount quarantines, refresh logs BROWSER_REFRESH_DETECTED", async () => {
-  await initDatabase();
+  await initDatabase(path.join(ISOLATED_STORAGE, "database"));
   const sessionDir = path.join(ISOLATED_STORAGE, "session");
   const store = useCompactAuthState(sessionDir);
   store.state.creds.registered = true;
