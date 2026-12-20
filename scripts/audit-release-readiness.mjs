@@ -102,14 +102,20 @@ if (activeStoryCall) {
 }
 
 // 5. License status (CCPL v1.0 blocker check)
+// Do not treat UNLICENSED or a Core-only CCPL text as an approved CUYARA Pro license.
 const licenseText = exists("LICENSE") ? read("LICENSE") : "";
-if (pkg.license === "ISC" && /BLOCKER|PENDING/i.test(licenseText)) {
+const hasApprovedProLicense =
+  pkg.license === "SEE LICENSE IN LICENSE" &&
+  /CUYARA PRO/i.test(licenseText) &&
+  /com\.cuyara\.pro/i.test(licenseText) &&
+  !/RELEASE BLOCKER|SCOPE NOT YET APPROVED|PENDING/i.test(licenseText);
+if (!hasApprovedProLicense) {
   block(
     "License (CCPL v1.0)",
-    'package.json retains "ISC"; official CCPL v1.0 text from itsmecuya/CUYARA-CORE not yet verified/supplied'
+    `package.json license="${pkg.license}"; an owner-approved license explicitly covering com.cuyara.pro is still required`
   );
 } else {
-  pass("License", `package.json license="${pkg.license}"`);
+  pass("License", "Owner-approved license explicitly covers CUYARA Pro");
 }
 
 // 6. Android native runtime & libnode.so check
