@@ -6,8 +6,8 @@
 ✧ channel: https://whatsapp.com/channel/0029Vb9lh6PC6Zvq7Mq3H40d
 ————–· 「 YT : @ITSME-CUYA 」·–————
  */
-import { ElysiaRuntime } from '../../src/lib/system/bridge.js'
-import { exec } from 'node:child_process'
+import { runFfmpeg } from '../../src/lib/system/ffmpeg-loader.js'
+import { getRuntimeTempDir } from '../../src/lib/system/runtime-env.js'
 
 const pluginConfig = {
     name: "cekvideo",
@@ -28,10 +28,8 @@ const pluginConfig = {
 const { promisify } = (await import('node:util'))
   const fs = (__m => __m.default ?? __m)((await import('node:fs')))
   const path = (__m => __m.default ?? __m)((await import('node:path')))
-  const os = (__m => __m.default ?? __m)((await import('node:os')))
   const crypto = (__m => __m.default ?? __m)((await import('node:crypto')))
 
-  const execPromise = promisify(exec);
 
   const formatBytes = (bytes, decimals = 2) => {
       if (!bytes || bytes === 0) return '0 Bytes';
@@ -70,16 +68,36 @@ const { promisify } = (await import('node:util'))
           }
 
           const tmpName = `vid_${Date.now()}_${crypto.randomBytes(4).toString('hex')}.mp4`;
-          tmpFile = path.join(os.tmpdir(), tmpName);
+          const tmpDir = getRuntimeTempDir('tmp');
+          await fs.promises.mkdir(tmpDir, { recursive: true });
+          tmpFile = path.join(tmpDir, tmpName);
           await fs.promises.writeFile(tmpFile, media);
 
-          const cmd = `ffprobe -v quiet -print_format json -show_format -show_streams "${tmpFile}"`;
-          const { stdout } = await execPromise(cmd);
-          const data = JSON.parse(stdout || '{}');
+          const probe = await runFfmpeg([
+              '-hide_banner', '-i', tmpFile, '-t', '0.001', '-f', 'null', '-'
+          ], { timeoutMs: 30000, maxBuffer: 10 * 1024 * 1024 });
+          const diagnostic = `${probe.stderr || ''}\n${probe.stdout || ''}`;
+          const durationMatch = diagnostic.match(/Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/i);
+          const duration = durationMatch
+              ? Number(durationMatch[1]) * 3600 + Number(durationMatch[2]) * 60 + Number(durationMatch[3])
+              : 0;
+          const videoLine = diagnostic.split('\n').find(line => /Video:/i.test(line)) || '';
+          const audioLine = diagnostic.split('\n').find(line => /Audio:/i.test(line)) || '';
+          const videoMatch = videoLine.match(/Video:\s*([^,\s]+).*?(\d{2,5})x(\d{2,5})/i);
+          const audioMatch = audioLine.match(/Audio:\s*([^,\s]+)/i);
+          const fpsMatch = videoLine.match(/(\d+(?:\.\d+)?)\s*fps\b/i)
+              || videoLine.match(/(\d+(?:\.\d+)?)\s*tbr\b/i);
+          const bitrateMatch = diagnostic.match(/bitrate:\s*(\d+)\s*kb\/s/i);
+          const formatMatch = diagnostic.match(/Input #0,\s*([^,\s]+)/i);
+          const width = videoMatch ? Number(videoMatch[2]) : 0;
+          const height = videoMatch ? Number(videoMatch[3]) : 0;
+          const fps = fpsMatch ? Math.round(Number(fpsMatch[1])) : '-';
+          const vCodec = videoMatch ? videoMatch[1].toUpperCase() : '-';
+          const aCodec = audioMatch ? audioMatch[1].toUpperCase() : 'Tidak ada audio';
+          const bitRate = bitrateMatch ? `${bitrateMatch[1]} kbps` : '-';
+          const size = formatBytes(media.length);
+          const formatName = formatMatch ? formatMatch[1].toUpperCase() : 'MEDIA';
 
-          const vStream = (data.streams || []).find(s => s.codec_type === 'video') || {};
-          const aStream = (data.streams || []).find(s => s.codec_type === 'audio') || {};
-          const fmt = data.format || {};
 
           const width = vStream.width || 0;
           const height = vStream.height || 0;
