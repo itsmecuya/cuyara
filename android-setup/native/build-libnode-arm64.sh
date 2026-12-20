@@ -10,6 +10,12 @@ NODE_VERSION="${NODE_VERSION:-22.22.0}"
 NDK_API="${NDK_API:-26}"
 ABI="arm64-v8a"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# Resolve the script path before any later `cd` into the Node.js source tree.
+SCRIPT_FILE="$SCRIPT_DIR/$(basename "${BASH_SOURCE[0]}")"
+if [ ! -r "$SCRIPT_FILE" ]; then
+  echo "ERROR: Build script path is not readable: $SCRIPT_FILE" >&2
+  exit 1
+fi
 WORK_DIR="${WORK_DIR:-$SCRIPT_DIR/.build-node-$NODE_VERSION}"
 OUT_DIR="${OUT_DIR:-$SCRIPT_DIR/prebuilt/$ABI}"
 REPORT_FILE="$OUT_DIR/build-report.md"
@@ -270,7 +276,7 @@ print(f"common.gypi target 16KB ldflags patch: {common_res}")
 PY
 
 # Determine config hash to safely reuse incremental build tree when unchanged
-SCRIPT_SHA=$(sha256sum "$0" | awk '{print $1}')
+SCRIPT_SHA=$(sha256sum "$SCRIPT_FILE" | awk '{print $1}')
 CONFIG_HASH=$(printf '%s|%s|%s|%s|%s|%s\n' \
   "$NODE_VERSION" "$NDK_API" "$ANDROID_NDK_HOME" "$SCRIPT_SHA" "$USE_CCACHE" "--shared --with-intl=small-icu --openssl-no-asm" \
   | sha256sum | awk '{print $1}')
