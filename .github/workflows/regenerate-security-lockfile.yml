@@ -10,6 +10,9 @@ on:
       - tests/archive-dependency-compat.test.mjs
       - tests/transitive-dependency-compat.test.mjs
       - tests/cuyara-phase1-5-security.test.mjs
+      - tests/media-autofollow-integration.test.mjs
+      - tests/runtime-core.test.mjs
+      - bot-runtime.js
       - src/lib/system/auto-backup.js
       - plugins/owner/backupsc.js
       - src/lib/data/store-backup.js
