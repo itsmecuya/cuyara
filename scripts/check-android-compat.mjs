@@ -39,6 +39,7 @@ const forbiddenPackages = [
   "@ffmpeg-installer/ffmpeg",
 ];
 const eagerNativeImports = [];
+const directFfmpegExecutions = [];
 function walkSource(dir) {
   if (!fs.existsSync(dir)) return;
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -59,6 +60,11 @@ function walkSource(dir) {
       const commonJsPattern = new RegExp("require\\s*\\(\\s*['\\\"]" + escaped + "(?:/[^'\\\"]*)?['\\\"]\\s*\\)");
       if (eagerPattern.test(source) || sideEffectPattern.test(source) || commonJsPattern.test(source)) eagerNativeImports.push(`${full}: ${dependency}`);
     }
+    // Catch commands that bypass the shared FFmpeg resolver entirely.
+    // Android has no desktop ffmpeg executable in PATH; route these calls
+    // through executeNativeFfmpeg() or a platform-aware adapter.
+    const directFfmpegPattern = /\b(?:spawn|exec|execFile|execFileSync|spawnSync)\s*\(\s*(['"`])ffmpeg\1/;
+    if (directFfmpegPattern.test(source)) directFfmpegExecutions.push(full);
   }
 }
 for (const rootDir of sourceRoots) walkSource(path.join(root, rootDir));
@@ -68,6 +74,14 @@ addCheck(
   eagerNativeImports.length
     ? eagerNativeImports.join("; ")
     : "No static imports of stripped Sharp/Canvas/WebRTC/desktop FFmpeg packages in plugins/ or src/",
+);
+
+addCheck(
+  "No direct desktop FFmpeg process calls",
+  directFfmpegExecutions.length === 0,
+  directFfmpegExecutions.length
+    ? directFfmpegExecutions.join("; ")
+    : "No direct spawn/exec calls targeting desktop ffmpeg in plugins/ or src/",
 );
 
 addCheck(
