@@ -452,3 +452,15 @@ test("video stabilizer supports FFmpeg built-in deshake when GPL vid.stab is abs
   assert.match(source, /stabilizationMethod/);
   assert.doesNotMatch(source, /filter vid\.stab; fitur stabilisasi belum didukung/);
 });
+
+test("all audio-effect plugins use the shared native FFmpeg runner and private temp storage", async () => {
+  const fs = await import("node:fs");
+  const files = fs.readdirSync("plugins/audio").filter((name) => name.endsWith(".js"));
+  assert.ok(files.length >= 20, "expected the full audio effect plugin family");
+  for (const name of files) {
+    const source = fs.readFileSync(`plugins/audio/${name}`, "utf8");
+    assert.match(source, /runFfmpeg/, name);
+    assert.match(source, /getRuntimeTempDir\('tmp'\)/, name);
+    assert.doesNotMatch(source, /child_process|exec\s*\(|process\.cwd\(\).*database.*tmp/, name);
+  }
+});
