@@ -105,10 +105,11 @@ async function handler(m, { sock, text, command, prefix } = {}) {
 
   if (!(await hasWrtc())) {
     return m.reply(
-      "❌ Package `@roamhq/wrtc` belum terpasang di server panel.\n\n" +
-      "Solusi:\n" +
-      "1. Pastikan `package.json` terbaru sudah di-upload (sudah berisi `@roamhq/wrtc`), atau tambahkan `@roamhq/wrtc` di tab *Startup → Additional Node packages* panel kamu.\n" +
-      "2. Klik *Stop* lalu *Start* ulang server agar `npm install` berjalan."
+      "❌ Runtime ini belum menyediakan modul native WebRTC (`@roamhq/wrtc`).\n\n" +
+      "Fitur `.callmp3` memerlukan WebRTC untuk membuat panggilan WhatsApp. " +
+      "Pada server panel, pastikan dependency terpasang dan binary native cocok dengan OS/arsitektur. " +
+      "Pada build Android saat ini, adapter WebRTC native belum tersedia.\n\n" +
+      "Plugin tetap terdaftar dan dapat dipanggil; fitur panggilan baru bisa dijalankan setelah runtime WebRTC yang kompatibel tersedia."
     );
   }
 
