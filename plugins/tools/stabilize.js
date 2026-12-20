@@ -27,7 +27,7 @@ const pluginConfig = {
 
   const fs = (__m => __m.default ?? __m)((await import('node:fs')))
   const path = (__m => __m.default ?? __m)((await import('node:path')))
-  const os = (__m => __m.default ?? __m)((await import('node:os')))
+  const { getRuntimeTempDir } = await import('../../src/lib/system/runtime-env.js')
   const crypto = (__m => __m.default ?? __m)((await import('node:crypto')))
 
   const formatBytes = (bytes, decimals = 2) => {
@@ -109,7 +109,8 @@ const pluginConfig = {
       reply(global.mess?.wait || '⏳ _Sedang mengunduh dan menstabilkan video secara natural... Mohon tunggu._ 🪄');
 
       const id = `${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
-      const tmpDir = os.tmpdir();
+      const tmpDir = getRuntimeTempDir('tmp');
+      await fs.promises.mkdir(tmpDir, { recursive: true });
       const tmpIn = path.join(tmpDir, `stab_in_${id}.mp4`);
       const trfFile = path.join(tmpDir, `stab_trf_${id}.trf`);
       const tmpOut = path.join(tmpDir, `stab_out_${id}.mp4`);
@@ -138,7 +139,7 @@ const pluginConfig = {
                   '-hide_banner', '-i', tmpIn, '-t', '0.001', '-f', 'null', '-'
               ], { timeoutMs: 30000, maxBuffer: 10 * 1024 * 1024 });
               const probeText = `${probeRes.stderr || ''}\n${probeRes.stdout || ''}`;
-              const durationMatch = probeText.match(/Duration:\\s*(\\d+):(\\d+):(\\d+(?:\\.\\d+)?)/i);
+              const durationMatch = probeText.match(/Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/i);
               if (durationMatch) {
                   duration = Number(durationMatch[1]) * 3600 + Number(durationMatch[2]) * 60 + Number(durationMatch[3]);
               }
