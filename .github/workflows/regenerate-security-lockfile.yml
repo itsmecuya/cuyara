@@ -8,6 +8,7 @@ on:
       - package.json
       - .github/workflows/regenerate-security-lockfile.yml
       - tests/archive-dependency-compat.test.mjs
+      - tests/cuyara-phase1-5-security.test.mjs
       - src/lib/system/auto-backup.js
       - plugins/owner/backupsc.js
       - src/lib/data/store-backup.js
