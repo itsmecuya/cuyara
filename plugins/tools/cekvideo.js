@@ -99,18 +99,6 @@ const { promisify } = (await import('node:util'))
           const formatName = formatMatch ? formatMatch[1].toUpperCase() : 'MEDIA';
 
 
-          const width = vStream.width || 0;
-          const height = vStream.height || 0;
-          const duration = parseFloat(fmt.duration || vStream.duration || 0);
-          const fpsRaw = vStream.r_frame_rate || vStream.avg_frame_rate || '0/1';
-          const [fNom, fDenom] = fpsRaw.split('/').map(Number);
-          const fps = fDenom && fNom ? Math.round(fNom / fDenom) : '-';
-          const vCodec = (vStream.codec_name || '-').toUpperCase();
-          const aCodec = (aStream.codec_name || 'Tidak ada audio').toUpperCase();
-          const bitRate = fmt.bit_rate ? `${Math.round(fmt.bit_rate / 1000)} kbps` : '-';
-          const size = media.length ? formatBytes(media.length) : formatBytes(fmt.size || 0);
-          const formatName = (fmt.format_long_name || fmt.format_name || 'MP4').split(',')[0];
-
           const totalPixels = width && height ? (width * height).toLocaleString('id-ID') : '-';
           const aspect = width && height ? `${(width / height).toFixed(2)} (${width}:${height})` : '-';
 
