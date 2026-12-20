@@ -244,3 +244,29 @@ test("shared media scraper conversions use the native FFmpeg runner", async () =
   assert.match(source, /runFfmpeg/);
   assert.doesNotMatch(source, /child_process|spawn\s*\(\s*['"]ffmpeg|promisify\(exec\)/);
 });
+
+test("shared image processor routes image work through FFmpegKit without Sharp", async () => {
+  const fs = await import("node:fs");
+  const source = fs.readFileSync("src/lib/system/image-processor.js", "utf8");
+  assert.match(source, /runFfmpeg/);
+  assert.match(source, /mkdtemp/);
+  assert.match(source, /finally/);
+  assert.match(source, /map_metadata/);
+  assert.doesNotMatch(source, /from ["']sharp["']|require\(["']sharp["']\)/);
+});
+
+test("basic image tools use the shared native FFmpeg image adapter", async () => {
+  const fs = await import("node:fs");
+  for (const file of [
+    "plugins/convert/blur.js",
+    "plugins/convert/compress.js",
+    "plugins/convert/hd.js",
+    "plugins/tools/stripmeta.js",
+    "plugins/tools/sensor.js",
+    "plugins/canvas/topixel.js"
+  ]) {
+    const source = fs.readFileSync(file, "utf8");
+    assert.match(source, /processImageWithFfmpeg/);
+    assert.doesNotMatch(source, /from ["']sharp["']|require\(["']sharp["']\)/);
+  }
+});
