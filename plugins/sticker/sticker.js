@@ -176,7 +176,7 @@ const ffmpeg = ElysiaRuntime.ffmpeg;
               try {
                   const probe = await runFfmpeg(["-hide_banner", "-i", tempVideo, "-t", "0.001", "-f", "null", "-"], { timeoutMs: 20000 })
                   const diagnostic = String(probe.stderr || probe.stdout || "")
-                  const match = diagnostic.match(/Duration:\\s*(\\d+):(\\d+):(\\d+(?:\\.\\d+)?)/)
+                  const match = diagnostic.match(/Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/)
                   const duration = match ? Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3]) : 0
 
                   if (duration > 10) {
