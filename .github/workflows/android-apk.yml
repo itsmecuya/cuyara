@@ -109,8 +109,8 @@ jobs:
             ...Object.entries(report.vulnerabilities ?? {}).map(([name, item]) =>
               `- **${name}** — ${item.severity}; direct: ${item.isDirect}; installed: ${item.range}; fix: ${JSON.stringify(item.fixAvailable)}`
             )
-          ].join('\\n');
-          fs.writeFileSync('npm-audit-summary.md', summary + '\\n');
+          ].join('\n');
+          fs.writeFileSync('npm-audit-summary.md', summary + '\n');
           console.log(summary);
           NODE
           echo "npm audit exit code: $AUDIT_EXIT"
