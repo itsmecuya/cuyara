@@ -1988,6 +1988,8 @@ export {
   unwrap,
   isViewOnce,
   safeJson,
+  buttonReplyInfo,
+  resolveButtonFromQuote,
   rememberButtons,
   isIosId,
   chatIsIos,
