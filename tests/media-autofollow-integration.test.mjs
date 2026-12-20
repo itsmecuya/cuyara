@@ -71,7 +71,7 @@ test("auto-follow batch handles already-followed, partial failure, invite resolu
     log: (level, tag, message) => logs.push({ level, tag, message }),
   });
 
-  assert.equal(batch.status, "AUTO_FOLLOW_BATCH_COMPLETED");
+  assert.equal(batch.status, "COMPLETED");
   assert.equal(batch.total, 4);
   assert.equal(batch.alreadyFollowed, 1);
   assert.equal(batch.followed, 2);
@@ -112,7 +112,7 @@ test("rich menu command is dispatched through the current message handler", asyn
   await messageHandler(
     {
       key: { id: "richmenu-media-test", remoteJid: "628172300004@s.whatsapp.net", fromMe: true },
-      message: { conversation: "#richmenu" },
+      message: { conversation: ".richmenu" },
       pushName: "Owner",
     },
     sock,
