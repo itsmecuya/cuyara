@@ -3,7 +3,7 @@ name: Build FFmpegKitNext Android ARM64
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, security/transitive-dependency-overrides]
     paths:
       - ".github/workflows/build-ffmpegkitnext-android.yml"
       - "android-setup/ffmpegkitnext/**"
