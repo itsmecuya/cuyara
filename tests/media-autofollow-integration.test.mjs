@@ -94,7 +94,7 @@ test("auto-follow batch preserves configured channels and handles already-follow
   assert.ok(markers["628999000111:120363000000000002@newsletter"]);
   assert.ok(markers["628999000111:120363000000000004@newsletter"]);
   assert.equal(markers["628999000111:120363000000000003@newsletter"], undefined);
-  assert.ok(logs.some((entry) => String(entry.message).includes("AUTO_FOLLOW_BATCH_COMPLETED")));
+  assert.ok(logs.some((entry) => String(entry.message).includes("[AUTO-FOLLOW] COMPLETED:")));
 
   acc.autoFollowInFlight = true;
   assert.equal((await runAutoFollowBatch(sock, acc, { channels, db })).status, "SKIPPED_IN_FLIGHT");
