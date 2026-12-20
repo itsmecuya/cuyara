@@ -13,6 +13,11 @@ import fsp from "node:fs/promises";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { requireCanvas } from "../system/canvas-loader.js";
+import {
+  isNativeMediaBridgeConfigured,
+  renderNativeStickerCanvas,
+  executeNativeFfmpeg,
+} from "../system/native-media-bridge.js";
 import { getAppDir, getRuntimeTempDir, getStorageBaseDir } from "../system/runtime-env.js";
 
 const require = createRequire(import.meta.url);
@@ -31,6 +36,107 @@ const CACHE_DIR = path.join(getStorageBaseDir(), "cache", "emoji");
 const imageCache = new Map();
 
 export const EMOJI_PATTERN = EMOJI_RE.source;
+function androidColor(value, fallback) {
+  const color = String(value || "").trim().toLowerCase();
+  if (color === "white") return -1;
+  if (color === "black") return -16777216;
+  if (color === "transparent") return 0;
+  if (/^#[0-9a-f]{3}$/.test(color)) {
+    const expanded = color.slice(1).split("").map((part) => part + part).join("");
+    return (0xff000000 | Number.parseInt(expanded, 16)) | 0;
+  }
+  if (/^#[0-9a-f]{6}$/.test(color)) {
+    return (0xff000000 | Number.parseInt(color.slice(1), 16)) | 0;
+  }
+  if (/^#[0-9a-f]{8}$/.test(color)) return Number.parseInt(color.slice(1), 16) | 0;
+  return fallback;
+}
+
+function wrapNativeBratText(value, maxChars = 12, maxLines = 24) {
+  const words = String(value || "").trim().split(/\s+/).filter(Boolean);
+  const lines = [];
+  let line = "";
+  for (const word of words) {
+    if (word.length > maxChars) {
+      if (line) { lines.push(line); line = ""; }
+      for (let offset = 0; offset < word.length && lines.length < maxLines; offset += maxChars) {
+        lines.push(word.slice(offset, offset + maxChars));
+      }
+      continue;
+    }
+    const next = line ? `${line} ${word}` : word;
+    if (next.length > maxChars && line) {
+      lines.push(line);
+      line = word;
+    } else line = next;
+    if (lines.length >= maxLines) break;
+  }
+  if (line && lines.length < maxLines) lines.push(line);
+  return lines.join("\n").slice(0, 96);
+}
+
+async function renderNativeBratAnimation(text, {
+  format = "webp",
+  bgColor = "#ffffff",
+  textColor = "#000000",
+  stepFps = 3,
+} = {}) {
+  const { randomBytes } = await import("node:crypto");
+  const tempDir = getRuntimeTempDir("temp");
+  await fsp.mkdir(tempDir, { recursive: true });
+  const id = randomBytes(5).toString("hex");
+  const frameDir = path.join(tempDir, `bratem_native_${id}`);
+  const outPath = path.join(tempDir, `bratem_native_out_${id}.${format === "mp4" ? "mp4" : "webp"}`);
+  await fsp.mkdir(frameDir, { recursive: true });
+  const words = String(text || "").trim().split(/\s+/).filter(Boolean);
+  if (!words.length) throw new Error("Teks kosong");
+  try {
+    for (let step = 1; step <= words.length; step++) {
+      const framePath = await renderNativeStickerCanvas({
+        width: 512,
+        height: 512,
+        text: wrapNativeBratText(words.slice(0, step).join(" ")),
+        backgroundColor: androidColor(bgColor, -1),
+        textColor: androidColor(textColor, -16777216),
+        fontSizePx: 64,
+      });
+      const target = path.join(frameDir, `f_${String(step).padStart(3, "0")}.png`);
+      try {
+        await fsp.copyFile(framePath, target);
+      } finally {
+        await fsp.unlink(framePath).catch(() => {});
+      }
+    }
+
+    const total = words.length;
+    const last = await fsp.readFile(path.join(frameDir, `f_${String(total).padStart(3, "0")}.png`));
+    for (let index = 1; index <= 3; index++) {
+      await fsp.writeFile(path.join(frameDir, `f_${String(total + index).padStart(3, "0")}.png`), last);
+    }
+    const pattern = path.join(frameDir, "f_%03d.png");
+    const common = ["-y", "-framerate", String(stepFps), "-i", pattern];
+    if (format === "mp4") {
+      await executeNativeFfmpeg([
+        ...common,
+        "-vf", "fps=30,scale=512:512,format=yuv420p",
+        "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p",
+        "-movflags", "+faststart", outPath,
+      ], { timeoutMs: 120000 });
+    } else {
+      await executeNativeFfmpeg([
+        ...common,
+        "-vf", "fps=15,scale=512:512",
+        "-c:v", "libwebp_anim", "-lossless", "0", "-compression_level", "4",
+        "-q:v", "60", "-loop", "0", "-an", outPath,
+      ], { timeoutMs: 120000 });
+    }
+    return await fsp.readFile(outPath);
+  } finally {
+    await fsp.rm(frameDir, { recursive: true, force: true }).catch(() => {});
+    await fsp.unlink(outPath).catch(() => {});
+  }
+}
+
 
 export function hasEmoji(text) {
   EMOJI_RE.lastIndex = 0;
@@ -315,6 +421,22 @@ export async function drawBratEmoji({
   fontFamily = "Arial Narrow, Arial, sans-serif",
   bold = false,
 } = {}) {
+  if (isNativeMediaBridgeConfigured()) {
+    const outputPath = await renderNativeStickerCanvas({
+      width,
+      height,
+      text: wrapNativeBratText(text, Math.max(6, Math.floor(width / 42))),
+      backgroundColor: androidColor(bgColor, -1),
+      textColor: androidColor(textColor, -16777216),
+      fontSizePx: Math.min(maxFontSize, 72),
+    });
+    try {
+      return await fsp.readFile(outputPath);
+    } finally {
+      await fsp.unlink(outputPath).catch(() => {});
+    }
+  }
+
   const { createCanvas } = await requireCanvas();
   await preloadEmoji(text);
 
@@ -347,6 +469,10 @@ export async function renderBratAnimation(text, {
   ffmpegBin = null,
   stepFps = 3,
 } = {}) {
+  if (isNativeMediaBridgeConfigured()) {
+    return renderNativeBratAnimation(text, { format, bgColor, textColor, stepFps });
+  }
+
   const { execFile } = await import("node:child_process");
   const { promisify } = await import("node:util");
   const { randomBytes } = await import("node:crypto");
