@@ -655,7 +655,7 @@ test("regular sticker pipeline uses FFmpegKitNext and always cleans temporary me
   assert.match(socket, /processImageWithFfmpeg/);
   assert.match(socket, /let webpBuffer = await imageToWebp\(buffer\)/);
   assert.match(socket, /webpBuffer = await addExifToWebp/);
-  assert.match(socket, /const _WRAPPER_KEYS = \\[/);
+  assert.match(socket, /const _WRAPPER_KEYS = \[/);
   assert.match(socket, /-c:v", "libwebp"/);
   assert.match(socket, /runFfmpeg\(\[/);
   assert.doesNotMatch(socket, /getSharp|configureFluentFfmpeg|fluent-ffmpeg/);
