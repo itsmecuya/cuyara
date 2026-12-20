@@ -40,6 +40,33 @@ test("Native FFmpeg bridge rejects empty argument lists before making a request"
   );
 });
 
+test("Native FFmpeg failures retain return code and encoder diagnostics", async () => {
+  const oldPort = process.env.CUYARA_MEDIA_BRIDGE_PORT;
+  const oldToken = process.env.CUYARA_MEDIA_BRIDGE_TOKEN;
+  const originalFetch = globalThis.fetch;
+  process.env.CUYARA_MEDIA_BRIDGE_PORT = "43211";
+  process.env.CUYARA_MEDIA_BRIDGE_TOKEN = "b".repeat(48);
+  globalThis.fetch = async (url) => {
+    const payload = String(url).includes("/ffmpeg/exec")
+      ? { ok: true, sessionId: 456 }
+      : { ok: true, status: "failed", returnCode: 1, output: "Unknown encoder 'libwebp'", error: "" };
+    return { ok: true, status: 200, json: async () => payload };
+  };
+  try {
+    await assert.rejects(
+      executeNativeFfmpeg(["-i", "in.mp4", "out.webp"], { pollIntervalMs: 100 }),
+      (error) => error.code === "CUYARA_FFMPEG_SESSION_FAILED" &&
+        /return code: 1/.test(error.message) && /Unknown encoder 'libwebp'/.test(error.message),
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (oldPort === undefined) delete process.env.CUYARA_MEDIA_BRIDGE_PORT;
+    else process.env.CUYARA_MEDIA_BRIDGE_PORT = oldPort;
+    if (oldToken === undefined) delete process.env.CUYARA_MEDIA_BRIDGE_TOKEN;
+    else process.env.CUYARA_MEDIA_BRIDGE_TOKEN = oldToken;
+  }
+});
+
 
 test("Android Kotlin and JNI sources expose only authenticated loopback media routes", async () => {
   const fs = await import("node:fs");
