@@ -11,6 +11,11 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { executeNativeFfmpeg, isNativeMediaBridgeConfigured } from "./native-media-bridge.js";
+
+const execFileAsync = promisify(execFile);
 import { NativeDependencyError } from "./sharp-loader.js";
 
 let cachedResult = null;
@@ -111,6 +116,38 @@ export async function resolveFfmpegInfo() {
     );
     return null;
   }
+}
+
+/**
+ * Execute FFmpeg argument arrays through the Android FFmpegKitNext bridge,
+ * or through a lazily resolved desktop binary. No shell is involved.
+ */
+export async function runFfmpeg(argumentsList, { timeoutMs = 10 * 60 * 1000, maxBuffer = 32 * 1024 * 1024 } = {}) {
+  if (!Array.isArray(argumentsList) || argumentsList.length === 0 || argumentsList.some((arg) => typeof arg !== "string")) {
+    throw new TypeError("FFmpeg arguments harus berupa array string yang tidak kosong.");
+  }
+
+  if (isNativeMediaBridgeConfigured()) {
+    const result = await executeNativeFfmpeg(argumentsList, { timeoutMs });
+    return {
+      stdout: String(result.stdout || ""),
+      stderr: String(result.stderr || ""),
+      code: 0,
+      signal: null,
+      native: true,
+    };
+  }
+
+  if (process.platform === "android") {
+    throw new NativeDependencyError(
+      "ffmpeg",
+      "Native FFmpegKitNext bridge belum tersedia pada runtime Android ini.",
+    );
+  }
+
+  const binaryPath = await requireFfmpegPath();
+  const result = await execFileAsync(binaryPath, argumentsList, { timeout: timeoutMs, maxBuffer });
+  return { ...result, code: 0, signal: null, native: false };
 }
 
 /** Lazily resolve FFmpeg path string or null if unavailable. */
