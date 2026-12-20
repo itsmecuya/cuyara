@@ -155,7 +155,7 @@ for (const dep of nativeDeps) {
 if (exists(".github/workflows/android-apk.yml")) {
   const wf = read(".github/workflows/android-apk.yml");
   const hasDispatch = wf.includes("workflow_dispatch");
-  const hasPush = /^\\s*push:/m.test(wf);
+  const hasPush = /^\s*push:/m.test(wf);
   const checksSecrets = [
     "ANDROID_KEYSTORE_BASE64",
     "ANDROID_KEYSTORE_PASSWORD",
