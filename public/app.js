@@ -381,7 +381,7 @@ function renderPlugins() {
         <span class="plugin-name">.${esc(p.name)}</span>
         <div class="row-actions" style="gap:4px;">
           <button type="button" class="star-btn ${p.favorite ? "on" : ""}" onclick="window.__favPlugin('${esc(p.name)}', ${!p.favorite})">${p.favorite ? "★" : "☆"}</button>
-          <span class="status-pill success" title="Semua plugin selalu tersedia">ALWAYS ON</span>
+          <span class="st-ok" title="Semua plugin selalu tersedia">ALWAYS ON</span>
         </div>
       </div>
       <div class="meta-line">${esc(p.category)}${(p.alias || []).length ? ` · ${esc(p.alias.slice(0, 3).join(", "))}` : ""}</div>
