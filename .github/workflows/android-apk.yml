@@ -92,17 +92,31 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Resolve trusted FFmpegKitNext artifact from main for pull-request validation
+        if: ${{ github.event_name == 'pull_request' }}
+        id: ffmpegkitnext
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          RUN_ID="$(gh run list --workflow build-ffmpegkitnext-android.yml --branch main --status success --limit 10 --json databaseId,conclusion --jq '[.[] | select(.conclusion == "success")][0].databaseId // empty')"
+          if [[ -z "$RUN_ID" ]]; then
+            echo "::error::No successful trusted main FFmpegKitNext build artifact is available."
+            exit 1
+          fi
+          echo "Using trusted main FFmpegKitNext artifact from run $RUN_ID"
+          echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
+
       - name: Download official FFmpegKitNext Android AAR
-        if: ${{ github.event_name == 'workflow_run' }}
+        if: ${{ github.event_name == 'workflow_run' || github.event_name == 'pull_request' }}
         uses: actions/download-artifact@v4
         with:
           name: ffmpeg-kit-next-android-maven-arm64-v9.0.0
           path: android/ffmpegkitnext-maven
-          run-id: ${{ github.event.workflow_run.id }}
+          run-id: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.id || steps.ffmpegkitnext.outputs.run_id }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Verify optional FFmpegKitNext local Maven repository
-        if: ${{ github.event_name == 'workflow_run' }}
+        if: ${{ github.event_name == 'workflow_run' || github.event_name == 'pull_request' }}
         run: |
           test -s android/ffmpegkitnext-maven/com/arthenica/ffmpeg-kit-next/9.0.0/ffmpeg-kit-next-9.0.0.aar
           echo "Official FFmpegKitNext AAR is ready for Gradle packaging."
