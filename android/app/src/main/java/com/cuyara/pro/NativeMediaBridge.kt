@@ -9,12 +9,22 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
 import java.io.File
+import java.io.BufferedOutputStream
+import java.io.ByteArrayOutputStream
 import java.io.FileOutputStream
 import java.lang.reflect.Proxy
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.Socket
+import java.security.MessageDigest
+import java.security.SecureRandom
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import org.json.JSONArray
+import org.json.JSONObject
 
 /**
  * CUYARA Pro native media backend.
@@ -37,8 +47,179 @@ class NativeMediaBridge(context: Context) {
 
   private val appContext = context.applicationContext
   private val mediaDir = File(appContext.cacheDir, "cuyara-native-media").apply { mkdirs() }
-  private val executor: ExecutorService = Executors.newFixedThreadPool(2)
+  data class Endpoint(val port: Int, val token: String)
+
+  private val executor: ExecutorService = Executors.newFixedThreadPool(3)
   private val closed = AtomicBoolean(false)
+  private val jobs = ConcurrentHashMap<Long, JSONObject>()
+  @Volatile private var serverSocket: ServerSocket? = null
+  @Volatile private var serverThread: Thread? = null
+  @Volatile private var bridgeToken: String? = null
+
+  /**
+   * Start an authenticated loopback HTTP bridge consumed by the embedded Node
+   * runtime. The port is ephemeral and the bearer token is per-runtime.
+   */
+  @Synchronized
+  fun startServer(): Endpoint {
+    check(!closed.get()) { "NativeMediaBridge sudah ditutup." }
+    serverSocket?.let { return Endpoint(it.localPort, bridgeToken ?: error("Token bridge hilang.")) }
+    val tokenBytes = ByteArray(32).also { SecureRandom().nextBytes(it) }
+    val token = tokenBytes.joinToString("") { "%02x".format(it) }
+    tokenBytes.fill(0)
+    val socket = ServerSocket(0, 16, InetAddress.getByName("127.0.0.1"))
+    serverSocket = socket
+    bridgeToken = token
+    serverThread = Thread({
+      while (!closed.get() && !socket.isClosed) {
+        try {
+          val client = socket.accept()
+          executor.execute { handleHttpClient(client) }
+        } catch (_: Exception) {
+          if (!socket.isClosed && !closed.get()) continue
+          break
+        }
+      }
+    }, "CuyaraNativeMediaHttp").apply { isDaemon = true; start() }
+    return Endpoint(socket.localPort, token)
+  }
+
+  private fun handleHttpClient(client: Socket) {
+    client.use { socket ->
+      socket.soTimeout = 15000
+      try {
+        val input = socket.getInputStream()
+        val headerBytes = ByteArrayOutputStream()
+        var matched = 0
+        val delimiter = byteArrayOf(13, 10, 13, 10)
+        while (headerBytes.size() < 16_384 && matched < delimiter.size) {
+          val value = input.read()
+          if (value < 0) break
+          headerBytes.write(value)
+          matched = if (value.toByte() == delimiter[matched]) matched + 1
+          else if (value.toByte() == delimiter[0]) 1 else 0
+        }
+        require(matched == delimiter.size) { "HTTP header tidak lengkap." }
+        val headerText = headerBytes.toString(Charsets.ISO_8859_1.name())
+        val lines = headerText.split("\r\n")
+        val request = lines.firstOrNull()?.split(" ") ?: emptyList()
+        require(request.size >= 2) { "HTTP request tidak valid." }
+        val method = request[0].uppercase()
+        val target = request[1]
+        val headers = lines.drop(1).mapNotNull { line ->
+          val index = line.indexOf(':')
+          if (index <= 0) null else line.substring(0, index).trim().lowercase() to line.substring(index + 1).trim()
+        }.toMap()
+        val contentLength = (headers["content-length"] ?: "0").toIntOrNull() ?: 0
+        require(contentLength in 0..1_048_576) { "Ukuran request melebihi batas." }
+        val body = ByteArray(contentLength)
+        var offset = 0
+        while (offset < contentLength) {
+          val count = input.read(body, offset, contentLength - offset)
+          if (count < 0) break
+          offset += count
+        }
+        require(offset == contentLength) { "Body request tidak lengkap." }
+        if (!constantTimeEquals(headers["x-cuyara-media-token"] ?: "", bridgeToken ?: "")) {
+          writeHttpResponse(socket, 401, JSONObject().put("ok", false).put("error", "Unauthorized"))
+          return
+        }
+        val response = routeRequest(method, target, body)
+        writeHttpResponse(socket, response.first, response.second)
+      } catch (error: Throwable) {
+        runCatching {
+          writeHttpResponse(
+            socket,
+            400,
+            JSONObject().put("ok", false).put("error", error.message ?: "Invalid media request"),
+          )
+        }
+      }
+    }
+  }
+
+  private fun routeRequest(method: String, target: String, body: ByteArray): Pair<Int, JSONObject> {
+    val path = target.substringBefore('?')
+    val query = target.substringAfter('?', "").split('&').mapNotNull {
+      val pair = it.split('=', limit = 2)
+      if (pair.size == 2) pair[0] to pair[1] else null
+    }.toMap()
+    return when {
+      method == "GET" && path == "/health" ->
+        200 to JSONObject(capabilities()).put("ok", true)
+
+      method == "POST" && path == "/canvas/render" -> {
+        val data = JSONObject(body.toString(Charsets.UTF_8))
+        val output = renderStickerCanvas(
+          width = data.getInt("width"),
+          height = data.getInt("height"),
+          text = data.optString("text", ""),
+          backgroundColor = data.optInt("backgroundColor", Color.TRANSPARENT),
+          textColor = data.optInt("textColor", Color.WHITE),
+          fontSizePx = data.optDouble("fontSizePx", 48.0).toFloat(),
+          sourceImagePath = data.optString("sourceImagePath").takeIf { it.isNotBlank() },
+        )
+        200 to JSONObject().put("ok", true).put("path", output.absolutePath)
+      }
+
+      method == "POST" && path == "/ffmpeg/exec" -> {
+        val data = JSONObject(body.toString(Charsets.UTF_8))
+        val array = data.getJSONArray("arguments")
+        val args = (0 until array.length()).map { array.getString(it) }
+        val sessionId = executeFfmpegAsync(args) { result ->
+          jobs[result.sessionId] = JSONObject()
+            .put("status", if (result.success) "success" else "failed")
+            .put("sessionId", result.sessionId)
+            .put("returnCode", result.returnCode)
+            .put("output", result.output)
+            .put("error", result.error)
+        }
+        jobs[sessionId] = jobs[sessionId] ?: JSONObject()
+          .put("status", "running")
+          .put("sessionId", sessionId)
+        202 to JSONObject().put("ok", true).put("sessionId", sessionId).put("status", "running")
+      }
+
+      method == "GET" && path == "/ffmpeg/job" -> {
+        val sessionId = query["id"]?.toLongOrNull()
+          ?: return 400 to JSONObject().put("ok", false).put("error", "Job ID tidak valid.")
+        val status = jobs[sessionId]
+          ?: return 404 to JSONObject().put("ok", false).put("error", "Job tidak ditemukan.")
+        200 to JSONObject(status.toString()).put("ok", true)
+      }
+
+      method == "POST" && path == "/ffmpeg/cancel" -> {
+        val data = JSONObject(body.toString(Charsets.UTF_8))
+        val sessionId = data.optLong("sessionId", -1L)
+        require(sessionId > 0L) { "Session ID tidak valid." }
+        cancelFfmpeg(sessionId)
+        jobs[sessionId] = JSONObject().put("status", "cancelled").put("sessionId", sessionId)
+        200 to JSONObject().put("ok", true).put("sessionId", sessionId)
+      }
+
+      else -> 404 to JSONObject().put("ok", false).put("error", "Route tidak ditemukan.")
+    }
+  }
+
+  private fun constantTimeEquals(left: String, right: String): Boolean =
+    MessageDigest.isEqual(left.toByteArray(Charsets.UTF_8), right.toByteArray(Charsets.UTF_8))
+
+  private fun writeHttpResponse(socket: Socket, status: Int, payload: JSONObject) {
+    val bytes = payload.toString().toByteArray(Charsets.UTF_8)
+    val reason = when (status) {
+      200 -> "OK"
+      202 -> "Accepted"
+      400 -> "Bad Request"
+      401 -> "Unauthorized"
+      404 -> "Not Found"
+      else -> "Internal Server Error"
+    }
+    val headers = "HTTP/1.1 $status $reason\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: ${bytes.size}\r\nConnection: close\r\nCache-Control: no-store\r\n\r\n"
+    val output = BufferedOutputStream(socket.getOutputStream())
+    output.write(headers.toByteArray(Charsets.UTF_8))
+    output.write(bytes)
+    output.flush()
+  }
 
   fun capabilities(): Map<String, Any?> {
     val ffmpegReady = try {
@@ -204,7 +385,13 @@ class NativeMediaBridge(context: Context) {
 
   fun close() {
     if (closed.compareAndSet(false, true)) {
+      runCatching { serverSocket?.close() }
+      serverSocket = null
+      bridgeToken = null
+      serverThread?.interrupt()
+      serverThread = null
       executor.shutdownNow()
+      jobs.clear()
     }
   }
 
