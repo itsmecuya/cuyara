@@ -490,6 +490,12 @@ test("remaining sticker and download media tools use app-private temporary stora
     ["plugins/premium/swhd.js", /getRuntimeTempDir\("tmp"\)/],
     ["plugins/download/dailymotiondl.js", /getRuntimeTempDir\('tmp'\)/],
     ["plugins/download/terabox.js", /getRuntimeTempDir\('tmp'\)/],
+    ["plugins/convert/tomp3.js", /getRuntimeTempDir\('tmp'\)/],
+    ["plugins/canvas/igstory.js", /getRuntimeTempDir\('tmp'\)/],
+    ["plugins/canvas/buatquotes.js", /getRuntimeTempDir\('tmp'\)/],
+    ["plugins/canvas/igstoryimg.js", /getRuntimeTempDir\('tmp'\)/],
+    ["plugins/canvas/iqcmerah.js", /getRuntimeTempDir\('tmp'\)/],
+    ["plugins/canvas/kalender.js", /getRuntimeTempDir\("tmp"\)/],
   ];
   for (const [file, expected] of cases) {
     const source = fs.readFileSync(file, "utf8");
