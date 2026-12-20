@@ -325,3 +325,17 @@ test("additional sticker and maker image routes use the native FFmpeg image adap
   const helper = fs.readFileSync("src/lib/system/image-processor.js", "utf8");
   assert.match(helper, /processAnimatedWebpWithFfmpeg/);
 });
+
+test("group, menu, premium and rich thumbnail routes avoid Sharp native imports", async () => {
+  const fs = await import("node:fs");
+  for (const file of [
+    "plugins/group/cekidgc.js",
+    "plugins/main/allmenu.js",
+    "plugins/premium/amfinder.js",
+    "plugins/rich/richmenu.js"
+  ]) {
+    const source = fs.readFileSync(file, "utf8");
+    assert.doesNotMatch(source, /from ["']sharp["']|require\(["']sharp["']\)/);
+    if (file !== "plugins/main/allmenu.js") assert.match(source, /processImageWithFfmpeg/);
+  }
+});
