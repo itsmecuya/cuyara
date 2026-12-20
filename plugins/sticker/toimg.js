@@ -6,7 +6,7 @@
 ✧ channel: https://whatsapp.com/channel/0029Vb9lh6PC6Zvq7Mq3H40d
 ————–· 「 YT : @ITSME-CUYA 」·–————
  */
-import sharp from "sharp";
+import { processImageWithFfmpeg } from "../../src/lib/system/image-processor.js";
 
 const pluginConfig = {
   name: "toimg",
@@ -43,7 +43,7 @@ async function handler(m, { sock, conn, usedPrefix = ".", command = "toimg" }) {
     const media = await q.download();
     if (!media?.length) throw new Error("Gagal mengunduh stiker");
 
-    const img = await sharp(media).png({ quality: 100 }).toBuffer();
+    const img = await processImageWithFfmpeg(media, ["-compression_level", "9"], { format: "png" });
     await client.sendMessage(m.chat, { image: img }, { quoted: m });
     await m.react("✅").catch(() => {});
   } catch (e) {
