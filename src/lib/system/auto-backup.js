@@ -8,7 +8,7 @@
  */
 import fs from "fs";
 import path from "path";
-import archiver from "archiver";
+import { ZipArchive } from "archiver";
 import { CronJob } from "cron";
 import config from "../../../config.js";
 import { getDatabase } from "../data/database.js";
@@ -196,7 +196,7 @@ async function createBackup() {
     const backupPath = path.join(tmpDir, `backup_${timestamp}.zip`);
 
     const output = fs.createWriteStream(backupPath);
-    const archive = archiver("zip", { zlib: { level: 9 } });
+    const archive = new ZipArchive({ zlib: { level: 9 } });
     let fileCount = 0;
 
     output.on("close", () => {
