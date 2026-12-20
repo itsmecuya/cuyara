@@ -367,6 +367,8 @@ function registerPlugin(plugin) {
     return false;
   }
 
+  plugin.config.runtimeCommand = primaryName;
+
   for (const n of names) {
     const existing = pluginStore.commands.get(n);
     if (existing && existing !== plugin) {
@@ -424,6 +426,7 @@ function registerPlugin(plugin) {
       }
     }
     if (fallbackCommand) {
+      plugin.config.runtimeCommand = fallbackCommand;
       pluginStore.commands.set(fallbackCommand, plugin);
       pluginLoadDiagnostics.commandCollisions.push({
         command: primaryName,
@@ -673,6 +676,9 @@ function getCommandsByCategory() {
         ? p.config.name
         : [p.config.name];
       result[category].push(...names);
+      if (p.config.runtimeCommand && !names.includes(p.config.runtimeCommand)) {
+        result[category].push(p.config.runtimeCommand);
+      }
     }
   }
 
