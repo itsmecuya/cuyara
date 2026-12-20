@@ -89,8 +89,6 @@
     },
     "readdir-glob": "4.0.0",
     "css-what": "8.1.0",
-    "btch-downloader@6.4.0": {
-      "glob": "15.0.9"
-    }
+    "glob": "15.0.9"
   }
 }
