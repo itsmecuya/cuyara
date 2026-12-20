@@ -11,6 +11,10 @@ dependencyResolutionManagement {
   repositories {
     google()
     mavenCentral()
+    def ffmpegKitNextRepo = new File(settingsDir, "ffmpegkitnext-maven")
+    if (ffmpegKitNextRepo.exists()) {
+      maven { url = uri(ffmpegKitNextRepo) }
+    }
   }
 }
 
