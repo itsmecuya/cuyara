@@ -7,6 +7,7 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/android-apk.yml'
+      - '.github/workflows/build-ffmpegkitnext-android.yml'
       - 'android-setup/native/**'
       - 'android/app/**'
       - 'package.json'
@@ -21,6 +22,10 @@ on:
       - 'scripts/check-android-compat.mjs'
       - 'scripts/audit-release-readiness.mjs'
       - 'tests/**'
+  workflow_run:
+    workflows: ["Build FFmpegKitNext Android ARM64"]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
     inputs:
       build_type:
@@ -68,12 +73,28 @@ concurrency:
 jobs:
   build-android:
     name: Build CUYARA Pro
+    if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 40
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Download official FFmpegKitNext Android AAR
+        if: ${{ github.event_name == 'workflow_run' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: ffmpeg-kit-next-android-maven-arm64-v9.0.0
+          path: android/ffmpegkitnext-maven
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Verify optional FFmpegKitNext local Maven repository
+        if: ${{ github.event_name == 'workflow_run' }}
+        run: |
+          test -s android/ffmpegkitnext-maven/com/arthenica/ffmpeg-kit-next/9.0.0/ffmpeg-kit-next-9.0.0.aar
+          echo "Official FFmpegKitNext AAR is ready for Gradle packaging."
 
       - name: Setup Node.js 22
         uses: actions/setup-node@v4
