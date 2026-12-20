@@ -157,3 +157,10 @@ test("audio effects use shared FFmpeg runner instead of desktop execFile", async
   assert.match(source, /runFfmpeg/);
   assert.doesNotMatch(source, /node:child_process|execFileAsync\s*\(/);
 });
+
+test("channel audio sticker conversion uses shared FFmpeg runner", async () => {
+  const fs = await import("node:fs");
+  const source = fs.readFileSync("plugins/channel/upstikeraudio.js", "utf8");
+  assert.match(source, /runFfmpeg/);
+  assert.doesNotMatch(source, /node:child_process|execFileAsync\s*\(/);
+});
