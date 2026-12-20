@@ -53,15 +53,14 @@ test("auto-follow batch preserves configured channels and handles already-follow
   const logs = [];
   const followed = [];
   const db = makeMemoryDb();
+  const subscribed = new Set([
+    ...AUTO_FOLLOW_CHANNELS,
+    "120363000000000001@newsletter",
+  ]);
   const sock = {
     user: { id: "628999000111:1@s.whatsapp.net" },
-    // The nine (or currently configured) permanent channels are already followed.
-    // This keeps the test focused on its four additional fixture channels without
-    // accidentally treating the built-in Auto-Follow list as replaceable.
-    newsletterSubscribed: async () => [
-      ...AUTO_FOLLOW_CHANNELS.map((id) => ({ id })),
-      { id: "120363000000000001@newsletter" },
-    ],
+    // Successful follow calls must appear in subsequent live subscription checks.
+    newsletterSubscribed: async () => [...subscribed].map((id) => ({ id })),
     newsletterMetadata: async (type, code) =>
       type === "invite" && code === "0029VbTestInviteCode"
         ? { id: "120363000000000004@newsletter" }
