@@ -165,6 +165,7 @@ jobs:
           node --check src/lib/system/notify-manager.js
           node --check src/lib/system/app-updater.js
           node --check public/app.js
+          node --check src/lib/system/native-media-bridge.js
           node --test --test-force-exit \
             tests/cuyara-pro.test.mjs \
             tests/cuyara-pro-identity.test.mjs \
@@ -174,7 +175,8 @@ jobs:
             tests/cuyara-phase2a-android-compat.test.mjs \
             tests/cuyara-phase2b-4-android-source.test.mjs \
             tests/cuyara-final-validation.test.mjs \
-            tests/interactive-response.test.mjs
+            tests/interactive-response.test.mjs \
+            tests/native-media-bridge.test.mjs
           node scripts/check-android-compat.mjs
 
       - name: Setup Java 17 (Temurin)
