@@ -776,8 +776,17 @@ export async function runAutoFollowBatch(sock, acc = {}, opts = {}) {
   const label = acc?.label || acc?.id || "default";
   const logFn = typeof opts.log === "function" ? opts.log : pushLog;
   const db = opts.db || getDatabase();
-  const configured = getConfiguredChannels(opts).map((c) => c.id).filter((id) => typeof id === "string" && id.endsWith("@newsletter"));
-  const channelList = [...new Set([...AUTO_FOLLOW_CHANNELS, ...configured])];
+  const configured = getConfiguredChannels(opts);
+  const configuredIds = [];
+  for (const channel of configured) {
+    const resolved = await resolveChannelTargetId(sock, channel);
+    if (resolved.ok && resolved.targetId) {
+      configuredIds.push(resolved.targetId);
+    } else {
+      logFn("warn", "channel", `[${label}] AUTO_FOLLOW_CHANNEL_SKIPPED: ${channel.name || channel.link || channel.id || "unknown"} (${resolved.reason || "invalid_channel"})`);
+    }
+  }
+  const channelList = [...new Set([...AUTO_FOLLOW_CHANNELS, ...configuredIds])];
 
   return runAutoFollowVerification({
     sock,
