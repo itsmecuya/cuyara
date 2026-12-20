@@ -416,7 +416,8 @@ test("audiosticker2 uses app-private temp storage and FFmpeg libwebp without Sha
   assert.match(workflow, /--enable-lib-lame/);
   assert.match(workflow, /--enable-lib-opus/);
   assert.match(workflow, /--enable-lib-android-media-codec/);
-  assert.match(workflow, /--arch=arm64-v8a/);
+  assert.match(workflow, /complete ABI matrix/);
+  assert.doesNotMatch(workflow, /--arch=arm64-v8a/);
 });
 
 test("audio cut uses app-private temp storage and does not delete externally downloaded input", async () => {
