@@ -8,7 +8,7 @@
  */
 import { ElysiaRuntime } from '../../src/lib/system/bridge.js'
 import { unlinkSync, readFileSync, writeFileSync, existsSync, mkdirSync } from 'fs'
-import { spawn } from 'child_process'
+import { runFfmpeg } from '../../src/lib/system/ffmpeg-loader.js'
 
 const pluginConfig = {
     name: "cut",
@@ -83,50 +83,38 @@ const TIME_REGEX = /^(\d{1,2}:)?[0-5]?\d:[0-5]\d(\.\d+)?$|^\d+(\.\d+)?$/
               try { if (existsSync(outputPath)) unlinkSync(outputPath) } catch {}
           }
 
-          const ff = spawn('ffmpeg', [
-              '-hide_banner',
-              '-loglevel', 'error',
-              '-y',
-              '-ss', startPos,
-              '-i', inputPath,
-              '-t', duration,
-              '-c', 'copy',
-              outputPath
-          ])
+          try {
+              await runFfmpeg([
+                  '-hide_banner',
+                  '-loglevel', 'error',
+                  '-y',
+                  '-ss', startPos,
+                  '-i', inputPath,
+                  '-t', duration,
+                  '-c', 'copy',
+                  outputPath
+              ], { timeoutMs: 30000 });
 
-          const timer = setTimeout(() => {
-              try { ff.kill('SIGKILL') } catch {}
-              cleanup();
-              (reply || m.reply)('❌ Pemrosesan audio melebihi batas waktu (timeout).')
-          }, 30000)
-
-          ff.on('close', async (code) => {
-              clearTimeout(timer)
-              try {
-                  if (code !== 0 || !existsSync(outputPath)) {
-                      cleanup()
-                      return (reply || m.reply)('❌ Gagal memotong audio.')
-                  }
-
-                  let buff = readFileSync(outputPath)
-                  cleanup()
-
-                  await client.sendMessage(m.chat, {
-                      audio: buff,
-                      mimetype: 'audio/mpeg',
-                      ptt: false
-                  }, { quoted: m })
-              } catch {
+              if (!existsSync(outputPath)) {
                   cleanup();
-                  (reply || m.reply)('Error processing file')
+                  return (reply || m.reply)('❌ Gagal memotong audio.')
               }
-          })
 
-          ff.on('error', () => {
-              clearTimeout(timer)
+              const buff = readFileSync(outputPath);
               cleanup();
-              (reply || m.reply)('❌ Gagal menjalankan FFmpeg.')
-          })
+              await client.sendMessage(m.chat, {
+                  audio: buff,
+                  mimetype: 'audio/mpeg',
+                  ptt: false
+              }, { quoted: m });
+          } catch (error) {
+              cleanup();
+              const message = error?.code === 'CUYARA_FFMPEG_TIMEOUT'
+                  ? '❌ Pemrosesan audio melebihi batas waktu (timeout).'
+                  : '❌ Gagal memotong audio.';
+              return (reply || m.reply)(message);
+          }
+
       } catch (e) {
           console.error(e);
           (reply || m.reply)('❌ Terjadi kesalahan saat memotong audio.')
