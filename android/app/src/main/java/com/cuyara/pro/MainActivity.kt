@@ -35,6 +35,7 @@ class MainActivity : AppCompatActivity() {
   private lateinit var webView: WebView
   private val handler = Handler(Looper.getMainLooper())
   private var polling = false
+  @Volatile private var nativeCheckInProgress = false
 
   private val notifPermissionLauncher = registerForActivityResult(
     ActivityResultContracts.RequestPermission(),
@@ -118,25 +119,37 @@ class MainActivity : AppCompatActivity() {
       startBotService()
     }
 
-    if (CuyaraRuntimeManager.isNativeAvailable()) {
-      renderNativeStatusPage("starting", "Memulai embedded Node.js runtime di ${CuyaraRuntimeManager.LOCAL_BASE_URL}...")
-      pollUntilLocalServerReady()
-    } else {
-      renderNativeStatusPage(
-        "unavailable",
-        "Native library libnode.so (arm64-v8a) belum dibundel pada APK ini. Jalankan workflow build-node-android-arm64.yml terlebih dahulu.",
-      )
-    }
+    // Never load libnode.so synchronously on the UI thread. System.loadLibrary()
+    // can take several seconds on first launch and previously caused startup ANRs.
+    renderNativeStatusPage("starting", "Menyiapkan runtime CUYARA Pro...")
+    checkNativeRuntimeInBackground()
   }
 
   override fun onResume() {
     super.onResume()
-    if (CuyaraRuntimeManager.isNativeAvailable()) {
-      val current = webView.url ?: ""
-      if (!current.startsWith(CuyaraRuntimeManager.LOCAL_BASE_URL)) {
-        pollUntilLocalServerReady()
+    // Native availability check is performed off-main-thread; this also recovers
+    // the dashboard after the Activity is recreated following a process restart.
+    checkNativeRuntimeInBackground()
+  }
+
+  private fun checkNativeRuntimeInBackground() {
+    if (nativeCheckInProgress || isFinishing || isDestroyed) return
+    nativeCheckInProgress = true
+    Thread({
+      val available = runCatching { CuyaraRuntimeManager.isNativeAvailable() }.getOrDefault(false)
+      handler.post {
+        nativeCheckInProgress = false
+        if (isFinishing || isDestroyed) return@post
+        if (available) {
+          pollUntilLocalServerReady()
+        } else {
+          val detail = CuyaraRuntimeManager.getLastError().ifBlank {
+            "Native runtime libnode.so (arm64-v8a) tidak tersedia."
+          }
+          renderNativeStatusPage("unavailable", detail)
+        }
       }
-    }
+    }, "cuyara-native-loader").start()
   }
 
   private fun startBotService() {
