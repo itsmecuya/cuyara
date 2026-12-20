@@ -43,6 +43,17 @@ jobs:
           # Build only ARM64 because the embedded Node runtime is arm64-v8a.
           ./nix-android.sh -p android-r27d -- --arch=arm64-v8a --enable-lib-libwebp --enable-lib-lame --enable-lib-opus --enable-lib-android-media-codec
 
+      - name: Upload FFmpegKitNext build diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ffmpegkitnext-build-diagnostics
+          path: |
+            ffmpeg-kit-next/build.log
+            ffmpeg-kit-next/prebuilt/**/*.log
+          if-no-files-found: warn
+          retention-days: 7
+
       - name: Verify ARM64 AAR exists
         shell: bash
         run: |
