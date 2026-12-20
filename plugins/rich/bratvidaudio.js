@@ -338,8 +338,7 @@ async function handler(m, { sock, text, args }) {
         );
       } catch {
         await renderLocalBratAnimatedWebp(rawText, webpOutPath, mp4BasePath);
-        await execFileAsync(
-          FFMPEG_BIN,
+        await runFfmpeg(
           [
             "-y",
             "-stream_loop", "-1",
