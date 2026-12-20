@@ -122,11 +122,8 @@ const findRegisteredPluginByFilePath = (filePath) => {
     return null;
   }
   const resolvedFilePath = path.resolve(filePath);
-  for (const plugin of new Set(pluginStore.commands.values())) {
-    if (
-      plugin?.filePath &&
-      path.resolve(plugin.filePath) === resolvedFilePath
-    ) {
+  for (const plugin of pluginStore.all) {
+    if (plugin?.filePath && path.resolve(plugin.filePath) === resolvedFilePath) {
       return plugin;
     }
   }
@@ -140,11 +137,12 @@ const removePluginFromStore = (plugin) => {
   const names = normalizePluginNames(plugin.config.name);
   const aliases = normalizePluginAliases(plugin.config.alias);
   const category = String(plugin.config.category || "").toLowerCase();
-  for (const name of names) {
-    pluginStore.commands.delete(name);
+  // Remove only entries owned by this exact module; collision winners remain intact.
+  for (const [command, owner] of pluginStore.commands.entries()) {
+    if (owner === plugin) pluginStore.commands.delete(command);
   }
-  for (const alias of aliases) {
-    pluginStore.aliases.delete(alias);
+  for (const [alias, command] of pluginStore.aliases.entries()) {
+    if (names.includes(command)) pluginStore.aliases.delete(alias);
   }
   pluginStore.all.delete(plugin);
   const categoryPlugins = pluginStore.categories.get(category);
@@ -397,6 +395,34 @@ function registerPlugin(plugin) {
   const categoryLower = String(
     category || defaultConfig.category,
   ).toLowerCase();
+
+  // If a real plugin loses a duplicate command-name collision, expose it via
+  // a deterministic file-based command so it remains independently callable.
+  if (pluginStore.commands.get(primaryName) !== plugin) {
+    const stem = path.basename(plugin.filePath || primaryName, path.extname(plugin.filePath || ""));
+      .toLowerCase()
+      .replace(/[^a-z0-9_-]+/g, "-");
+    const candidates = [stem, `${categoryLower}_${stem}`];
+    const fallbackCommand = candidates.find((candidate) =>
+      candidate && !pluginStore.commands.has(candidate) && !pluginStore.aliases.has(candidate)
+    );
+    if (fallbackCommand) {
+      pluginStore.commands.set(fallbackCommand, plugin);
+      pluginLoadDiagnostics.commandCollisions.push({
+        command: primaryName,
+        fallbackCommand,
+        file: plugin.filePath || "unknown",
+        status: "registered_with_file_alias",
+      });
+    } else {
+      pluginLoadDiagnostics.commandCollisions.push({
+        command: primaryName,
+        file: plugin.filePath || "unknown",
+        status: "fallback_alias_collision",
+      });
+    }
+  }
+
   if (!pluginStore.categories.has(categoryLower)) {
     pluginStore.categories.set(categoryLower, []);
   }
