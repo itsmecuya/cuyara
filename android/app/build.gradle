@@ -124,7 +124,7 @@ android {
 }
 
 dependencies {
-  def ffmpegKitNextAar = file("ffmpegkitnext-maven/com/arthenica/ffmpeg-kit-next/9.0.0/ffmpeg-kit-next-9.0.0.aar")
+  def ffmpegKitNextAar = file("../ffmpegkitnext-maven/com/arthenica/ffmpeg-kit-next/9.0.0/ffmpeg-kit-next-9.0.0.aar")
   if (ffmpegKitNextAar.exists()) {
     implementation("com.arthenica:ffmpeg-kit-next:9.0.0")
   }
