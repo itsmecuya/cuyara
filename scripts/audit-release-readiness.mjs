@@ -116,7 +116,8 @@ if (pkg.license === "ISC" && /BLOCKER|PENDING/i.test(licenseText)) {
 const hasAndroidDir = exists("android/app/build.gradle");
 const hasLibNode =
   exists("android/app/src/main/jniLibs/arm64-v8a/libnode.so") ||
-  exists("android-setup/jniLibs/arm64-v8a/libnode.so");
+  exists("android-setup/jniLibs/arm64-v8a/libnode.so") ||
+  exists("android/app/src/main/cpp/prebuilt/arm64-v8a/libnode.so");
 
 if (!hasAndroidDir) {
   block(
@@ -154,16 +155,17 @@ for (const dep of nativeDeps) {
 if (exists(".github/workflows/android-apk.yml")) {
   const wf = read(".github/workflows/android-apk.yml");
   const hasDispatch = wf.includes("workflow_dispatch");
+  const hasPush = /^\\s*push:/m.test(wf);
   const checksSecrets = [
     "ANDROID_KEYSTORE_BASE64",
     "ANDROID_KEYSTORE_PASSWORD",
     "ANDROID_KEY_ALIAS",
     "ANDROID_KEY_PASSWORD",
   ].every((s) => wf.includes(s));
-  if (hasDispatch && checksSecrets) {
-    pass("CI Workflow", "workflow_dispatch active with 4 required release signing secrets validated");
+  if (hasDispatch && hasPush && checksSecrets) {
+    pass("CI Workflow", "Scoped push Debug validation and manual Debug/Release controls; 4 required signing secrets validated");
   } else {
-    block("CI Workflow", "Missing workflow_dispatch trigger or signing secret checks");
+    block("CI Workflow", "Missing push/workflow_dispatch trigger or signing secret checks");
   }
 } else {
   block("CI Workflow", ".github/workflows/android-apk.yml missing");
