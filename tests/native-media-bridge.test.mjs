@@ -413,6 +413,8 @@ test("audiosticker2 uses app-private temp storage and FFmpeg libwebp without Sha
   assert.doesNotMatch(source, /os\.tmpdir\(\)|import\(["']sharp["']\)|from ["']sharp["']/);
   const workflow = fs.readFileSync(".github/workflows/build-ffmpegkitnext-android.yml", "utf8");
   assert.match(workflow, /--enable-lib-libwebp/);
+  assert.match(workflow, /--enable-lib-lame/);
+  assert.match(workflow, /--enable-lib-opus/);
   assert.match(workflow, /--arch=arm64-v8a/);
 });
 
