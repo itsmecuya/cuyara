@@ -399,7 +399,8 @@ function registerPlugin(plugin) {
   // If a real plugin loses a duplicate command-name collision, expose it via
   // a deterministic file-based command so it remains independently callable.
   if (pluginStore.commands.get(primaryName) !== plugin) {
-    const stem = path.basename(plugin.filePath || primaryName, path.extname(plugin.filePath || ""));
+    const stem = path
+      .basename(plugin.filePath || primaryName, path.extname(plugin.filePath || ""))
       .toLowerCase()
       .replace(/[^a-z0-9_-]+/g, "-");
     const candidates = [stem, `${categoryLower}_${stem}`];
