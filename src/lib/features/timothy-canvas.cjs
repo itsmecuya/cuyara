@@ -179,7 +179,7 @@ async function generate(headline, description, options = {}) {
         const encoded = TEMPLATE.slice(TEMPLATE.indexOf(',') + 1);
         fs.writeFileSync(templatePath, Buffer.from(encoded, 'base64'));
         const wrap = (value, limit) => {
-          const words = String(value || '').trim().split(/\\s+/).filter(Boolean);
+          const words = String(value || '').trim().split(/\s+/).filter(Boolean);
           const lines = [];
           let line = '';
           for (const word of words) {
@@ -197,7 +197,7 @@ async function generate(headline, description, options = {}) {
         renderedPath = await native.renderNativeStickerCanvas({
           width: WIDTH,
           height: HEIGHT,
-          text: lines.join('\\n'),
+          text: lines.join('\n'),
           textColor: -1,
           fontSizePx: 48,
           sourceImagePath: templatePath,
