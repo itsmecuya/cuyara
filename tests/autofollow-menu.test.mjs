@@ -80,7 +80,7 @@ test("registry: returns categories, command map, plugin count, and accurate diag
   // Every successfully loaded plugin remains enabled and has a visible runtime command.
   for (const plugin of plugins) {
     assert.equal(plugin.config.isEnabled, true, `Plugin ${plugin.config.name} must remain enabled`);
-    const category = String(plugin.config.category || "other").toLowerCase();
+    const category = String(plugin.config.category || "uncategorized").toLowerCase();
     assert.ok(
       commandMap[category]?.includes(plugin.config.runtimeCommand),
       `Runtime command ${plugin.config.runtimeCommand} missing from category ${category}`,
