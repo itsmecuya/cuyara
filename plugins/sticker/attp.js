@@ -31,7 +31,7 @@ const pluginConfig = {
 
 const config = ElysiaRuntime.config;
 
-const FONT_FILE = fileURLToPath(new URL('../../assets/fonts/Inter-Bold.ttf', import.meta.url))
+const FONT_FILE = fileURLToPath(new URL('../../src/assets/fonts/Inter-ExtraBold.otf', import.meta.url))
 const COLORS = ['#ff3b30', '#ff9500', '#ffd60a', '#34c759', '#00c7ff', '#3d5afe', '#aa44ff', '#ff2d95']
 const SIZE = 512
 
