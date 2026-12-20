@@ -63,7 +63,7 @@ permissions:
 
 concurrency:
   group: android-apk-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build-android:
@@ -85,7 +85,7 @@ jobs:
         run: npm ci --omit=dev
 
       - name: Capture production dependency security audit
-        if: always()
+        if: ${{ !cancelled() }}
         run: |
           set +e
           npm audit --omit=dev --json > npm-audit.json
@@ -115,7 +115,7 @@ jobs:
           NODE
           echo "npm audit exit code: $AUDIT_EXIT"
       - name: Upload dependency audit report
-        if: always()
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
           name: cuyara-npm-production-audit
