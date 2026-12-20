@@ -31,6 +31,11 @@ test("full plugin scan registers every valid JavaScript module with a callable c
   assert.equal(plugins.length, loaded);
   assert.equal(diagnostics.scannedFiles, diagnostics.loadedFiles + diagnostics.failedFiles.length);
   assert.ok(diagnostics.scannedFiles >= 1200);
+  assert.equal(
+    diagnostics.failedFiles.length,
+    0,
+    `All plugin JavaScript files must load; failures: ${JSON.stringify(diagnostics.failedFiles)}`,
+  );
 
   for (const plugin of plugins) {
     const command = plugin?.config?.runtimeCommand;
