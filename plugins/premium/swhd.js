@@ -9,6 +9,7 @@
 import fs from "fs";
 import path from "path";
 import { runFfmpeg } from "../../src/lib/system/ffmpeg-loader.js";
+import { getRuntimeTempDir } from "../../src/lib/system/runtime-env.js";
 
 
 const pluginConfig = {
@@ -28,7 +29,7 @@ const pluginConfig = {
 };
 
 function getWorkTempDir() {
-  const dir = path.join(process.cwd(), "storage", "temp");
+  const dir = getRuntimeTempDir("tmp");
   if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
   return dir;
 }
