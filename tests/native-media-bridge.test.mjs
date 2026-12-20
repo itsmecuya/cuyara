@@ -237,3 +237,10 @@ test("HD video enhancement uses FFmpegKit runner for probing and encoding", asyn
   assert.match(source, /Duration:/);
   assert.match(source, /Video:/);
 });
+
+test("shared media scraper conversions use the native FFmpeg runner", async () => {
+  const fs = await import("node:fs");
+  const source = fs.readFileSync("src/lib/system/media-scraper.js", "utf8");
+  assert.match(source, /runFfmpeg/);
+  assert.doesNotMatch(source, /child_process|spawn\s*\(\s*['"]ffmpeg|promisify\(exec\)/);
+});
