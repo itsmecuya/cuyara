@@ -371,7 +371,6 @@ function renderPlugins() {
   const filtered = allPlugins.filter((p) => {
     if (cat && p.category !== cat) return false;
     if (pluginFilter === "enabled" && !p.isEnabled) return false;
-    if (pluginFilter === "disabled" && p.isEnabled) return false;
     if (pluginFilter === "favorite" && !p.favorite) return false;
     return !q || p.name.includes(q) || (p.alias || []).some((a) => a.includes(q)) || (p.description || "").toLowerCase().includes(q);
   });
@@ -382,7 +381,7 @@ function renderPlugins() {
         <span class="plugin-name">.${esc(p.name)}</span>
         <div class="row-actions" style="gap:4px;">
           <button type="button" class="star-btn ${p.favorite ? "on" : ""}" onclick="window.__favPlugin('${esc(p.name)}', ${!p.favorite})">${p.favorite ? "★" : "☆"}</button>
-          <button type="button" class="btn small ${p.isEnabled ? "solid" : ""}" onclick="window.__togglePlugin('${esc(p.name)}', ${!p.isEnabled})">${p.isEnabled ? "ON" : "OFF"}</button>
+          <span class="status-pill success" title="Semua plugin selalu tersedia">ALWAYS ON</span>
         </div>
       </div>
       <div class="meta-line">${esc(p.category)}${(p.alias || []).length ? ` · ${esc(p.alias.slice(0, 3).join(", "))}` : ""}</div>
@@ -390,7 +389,6 @@ function renderPlugins() {
     </div>`).join("") || '<div class="meta-line" style="padding:18px;background:var(--surface);">Tidak ada plugin cocok.</div>';
   $("btn-plugins-more").classList.toggle("hidden", filtered.length <= pluginLimit);
 }
-window.__togglePlugin = async (name, enabled) => { await api("/api/plugins/toggle", { method: "POST", body: { name, enabled } }); const x = allPlugins.find((p) => p.name === name); if (x) x.isEnabled = enabled; renderPlugins(); };
 window.__favPlugin = async (name, favorite) => { await api("/api/plugins/favorite", { method: "POST", body: { name, favorite } }); const x = allPlugins.find((p) => p.name === name); if (x) x.favorite = favorite; renderPlugins(); };
 
 async function runPluginAudit() {
