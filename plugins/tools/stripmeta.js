@@ -6,7 +6,7 @@
 ✧ channel: https://whatsapp.com/channel/0029Vb9lh6PC6Zvq7Mq3H40d
 ————–· 「 YT : @ITSME-CUYA 」·–————
  */
-import sharp from "sharp";
+import { processImageWithFfmpeg, probeImageWithFfmpeg } from "../../src/lib/system/image-processor.js";
 
 const pluginConfig = {
   name: "stripmeta",
@@ -50,14 +50,9 @@ async function handler(m, { sock, prefix }) {
       return m.reply("❌ Gagal mengunduh gambar.");
     }
 
-    const beforeMeta = await sharp(rawBuf).metadata();
-    const hadExif = Boolean(beforeMeta.exif || beforeMeta.icc || beforeMeta.xmp || beforeMeta.iptc);
-
-    // sharp tanpa .withMetadata() otomatis membuang seluruh EXIF, XMP, IPTC, GPS
-    const cleanBuf = await sharp(rawBuf)
-      .rotate()
-      .jpeg({ quality: 94, mozjpeg: true })
-      .toBuffer();
+    const beforeMeta = await probeImageWithFfmpeg(rawBuf);
+    // Re-encode tanpa metadata/chapter sumber agar EXIF/GPS/XMP tidak ikut diteruskan.
+    const cleanBuf = await processImageWithFfmpeg(rawBuf, ["-q:v", "2"]);
 
     await sock.sendMessage(
       m.chat,
@@ -68,7 +63,7 @@ async function handler(m, { sock, prefix }) {
         caption:
           `🛡️ *METADATA FOTO DIBERSIHKAN*\n\n` +
           `• Resolusi: *${beforeMeta.width || "?"} × ${beforeMeta.height || "?"} px*\n` +
-          `• Metadata awal: *${hadExif ? "Ada (EXIF/ICC/XMP) → Dihapus" : "Sudah bersih"}*\n` +
+          `• Metadata awal: *Dibersihkan saat re-encode*\n` +
           `• Ukuran hasil: *${(cleanBuf.length / 1024).toFixed(1)} KB*`,
       },
       { quoted: m },
