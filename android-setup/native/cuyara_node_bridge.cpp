@@ -163,18 +163,22 @@ namespace {
 
   std::string redactToken(std::string text) {
     std::string tokenCopy;
+    std::string mediaTokenCopy;
     {
       std::lock_guard<std::mutex> lock(g_mutex);
       tokenCopy = g_internal_token;
+      mediaTokenCopy = g_media_bridge_token;
     }
-    if (!tokenCopy.empty()) {
+    for (const std::string* secret : {&tokenCopy, &mediaTokenCopy}) {
+      if (secret->empty()) continue;
       size_t pos = 0;
-      while ((pos = text.find(tokenCopy, pos)) != std::string::npos) {
-        text.replace(pos, tokenCopy.size(), "[REDACTED]");
+      while ((pos = text.find(*secret, pos)) != std::string::npos) {
+        text.replace(pos, secret->size(), "[REDACTED]");
         pos += 10;
       }
-      secureZero(tokenCopy);
     }
+    secureZero(tokenCopy);
+    secureZero(mediaTokenCopy);
     return text;
   }
 
