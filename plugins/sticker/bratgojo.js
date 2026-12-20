@@ -12,8 +12,8 @@ import { createCanvas, loadImage, GlobalFonts } from '@napi-rs/canvas'
 import path from 'path'
 import fetch from 'node-fetch'
 import fsp from 'fs/promises'
-import os from 'os'
 import { runFfmpeg } from '../../src/lib/system/ffmpeg-loader.js'
+import { getRuntimeTempDir } from '../../src/lib/system/runtime-env.js'
 
 const config = ElysiaRuntime.config;
 const te = ElysiaRuntime.te;
@@ -347,7 +347,7 @@ const f = ElysiaRuntime.f;
       throw new Error("Teks kosong");
     }
 
-    const __base = path.join(process.cwd(), "database", "tmp");
+    const __base = getRuntimeTempDir("tmp");
     await fsp.mkdir(__base, { recursive: true });
     const tmpDir = await fsp.mkdtemp(path.join(__base, "bratvid-"));
     const outputPath = path.join(tmpDir, "output.mp4");
@@ -424,7 +424,7 @@ const f = ElysiaRuntime.f;
 
       if (isVideo) {
         const videoBuffer = await createBratVideo(inputText, template);
-        const tempPath = path.join(os.tmpdir(), `bratvid-${Date.now()}.mp4`);
+        const tempPath = path.join(getRuntimeTempDir("tmp"), `bratvid-${Date.now()}.mp4`);
         fs.writeFileSync(tempPath, videoBuffer);
 
         await sock.sendVideoAsSticker(m.chat, tempPath, m, {
