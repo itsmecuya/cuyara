@@ -1,0 +1,47 @@
+name: CUYARA Pro — Interactive Response Regression
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "src/lib/core/serialize.js"
+      - "tests/interactive-response.test.mjs"
+      - "package.json"
+      - "package-lock.json"
+  push:
+    branches: [cuyara-pro-forensic-debug-3cf4d]
+    paths:
+      - "src/lib/core/serialize.js"
+      - "tests/interactive-response.test.mjs"
+      - "package.json"
+      - "package-lock.json"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: interactive-response-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install production dependencies
+        run: npm ci --omit=dev
+
+      - name: Syntax check
+        run: node --check src/lib/core/serialize.js
+
+      - name: Native Flow regression tests
+        run: node --test tests/interactive-response.test.mjs

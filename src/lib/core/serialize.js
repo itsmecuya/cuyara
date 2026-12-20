@@ -345,6 +345,81 @@ function safeJson(v) {
   }
 }
 
+const _stripZeroWidth = (t) =>
+  String(t || "").replace(/[\u200b-\u200f\u2060\ufeff]/g, "");
+
+// Emoji/icon prefix pada judul row menu (mis. "🤖 AI") dilepas untuk pencocokan longgar
+const _coreLabel = (t) =>
+  _normLabel(_stripZeroWidth(t).replace(/^[^\p{L}\p{N}]+/gu, ""));
+
+/**
+ * Ambil command yang di-encode dalam teks display (mis. "Ketik .allmenu ai"
+ * atau ".allmenu ai"). Hanya mengembalikan hasil jika format command valid —
+ * payload sembarang tidak pernah langsung dieksekusi sebagai command.
+ */
+function extractCommandFromText(text) {
+  const t = _stripZeroWidth(text).trim();
+  if (!t) return "";
+  // Bentuk eksplisit "<prefix><cmd> [args...]"
+  const direct = parseCommand(t, config.command?.prefix || ".");
+  if (direct.isCommand && direct.command) {
+    return [direct.prefix + direct.command, ...(direct.args || [])]
+      .join(" ")
+      .trim();
+  }
+  // Bentuk tertanam "... ketik .allmenu ai ..."
+  const prefixes = getCachedPrefixes().list.join("\\s");
+  const re = new RegExp(
+    `[${prefixes.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\$&")}][a-zA-Z][a-zA-Z0-9_-]{0,48}(?:\\s+[^\\s]+){0,3}`,
+  );
+  const hit = t.match(re);
+  if (hit) {
+    const cand = parseCommand(hit[0].trim(), config.command?.prefix || ".");
+    if (cand.isCommand && cand.command) {
+      return [cand.prefix + cand.command, ...(cand.args || [])].join(" ").trim();
+    }
+  }
+  return "";
+}
+
+/**
+ * Validasi aman ID pilihan dari payload interaktif: hanya menerima string
+ * pendek tanpa karakter kontrol. TIDAK mengaktifkan eksekusi command dari
+ * payload sembarang — pengembalian hanya dipakai bila cocok dengan tombol
+ * yang benar-benar pernah dikirim bot (whitelist stanzaId sentButtonStore).
+ */
+function sanitizeSelectedId(v) {
+  if (v == null) return "";
+  const s = _stripZeroWidth(String(v)).trim();
+  if (!s || s.length > 256 || /[\u0000-\u001f\u007f]/.test(s)) return "";
+  return s;
+}
+
+function collectRowCandidates(parsed, extra = {}) {
+  const out = [];
+  const push = (id, title) => {
+    const sid = sanitizeSelectedId(id);
+    const stitle = _stripZeroWidth(title || "");
+    if (sid || stitle) out.push({ id: sid, title: stitle });
+  };
+  if (!parsed || typeof parsed !== "object") return out;
+  try {
+    for (const sec of Array.isArray(parsed.sections) ? parsed.sections : []) {
+      for (const r of Array.isArray(sec?.rows) ? sec.rows : []) {
+        push(r?.id ?? r?.rowId ?? r?.row_id, r?.title ?? r?.display_text);
+      }
+    }
+    if (Array.isArray(parsed.buttons)) {
+      for (const b of parsed.buttons) {
+        const bp = safeJson(b?.buttonParamsJson ?? b?.paramsJson);
+        push(bp?.id ?? b?.id, bp?.display_text ?? bp?.title ?? b?.title);
+      }
+    }
+  } catch {}
+  push(extra.id, extra.title);
+  return out;
+}
+
 function buttonReplyInfo(msg, mtype) {
   if (!msg) return { id: "", label: "" };
   try {
@@ -353,46 +428,85 @@ function buttonReplyInfo(msg, mtype) {
         const nf = msg.nativeFlowResponseMessage;
         const parsed = safeJson(nf?.paramsJson);
         const nested = parsed.response_json ? safeJson(parsed.response_json) : {};
+        const deep =
+          nested.flow_completion_status === "SUCCESS" &&
+          nested.response_json
+            ? safeJson(nested.response_json)
+            : {};
+        const sd = parsed.selectionDetails || nested.selectionDetails || {};
+        const sdReply = sd?.single_select?.reply || sd?.single_select || {};
+        // Native Flow often puts the selected row in selectionDetails while
+        // paramsJson.title is only the generic picker heading ("Menu").
         const label = String(
-          parsed.display_text ??
-            parsed.title ??
+          sdReply.title ??
+            sdReply.display_text ??
+            sdReply.name ??
             nested.display_text ??
             nested.title ??
+            parsed.display_text ??
             msg.body?.text ??
+            parsed.title ??
             "",
         );
-        const id =
+        const rawId =
           parsed.id ??
           nested.id ??
+          deep.id ??
           parsed.selectedId ??
           parsed.selected_id ??
           parsed.selectedRowId ??
           parsed.selected_row_id ??
           nested.selectedRowId ??
+          nested.selected_row_id ??
           parsed.row_id ??
-          parsed.rowId;
-        return { id: id != null ? String(id) : "", label };
+          parsed.rowId ??
+          sdReply.id ??
+          sdReply.rowId ??
+          sdReply.row_id;
+        const candidates = collectRowCandidates(parsed, {
+          id: rawId,
+          title: label,
+        });
+        return {
+          id: sanitizeSelectedId(rawId),
+          label,
+          candidates,
+        };
       }
       case "buttonsResponseMessage":
         return {
-          id: msg.selectedButtonId || "",
+          id: sanitizeSelectedId(msg.selectedButtonId),
           label: msg.selectedDisplayText || "",
+          candidates: collectRowCandidates(null, {
+            id: msg.selectedButtonId,
+            title: msg.selectedDisplayText,
+          }),
         };
-      case "listResponseMessage":
+      case "listResponseMessage": {
+        const rid = msg.singleSelectReply?.selectedRowId;
         return {
-          id: msg.singleSelectReply?.selectedRowId || "",
+          id: sanitizeSelectedId(rid),
           label: msg.title || "",
+          candidates: collectRowCandidates(null, {
+            id: rid,
+            title: msg.title,
+          }),
         };
+      }
       case "templateButtonReplyMessage":
         return {
-          id: msg.selectedId || "",
+          id: sanitizeSelectedId(msg.selectedId),
           label: msg.selectedDisplayText || "",
+          candidates: collectRowCandidates(null, {
+            id: msg.selectedId,
+            title: msg.selectedDisplayText,
+          }),
         };
       default:
-        return { id: "", label: "" };
+        return { id: "", label: "", candidates: [] };
     }
   } catch {
-    return { id: "", label: "" };
+    return { id: "", label: "", candidates: [] };
   }
 }
 
@@ -461,18 +575,24 @@ function rememberButtons(messageId, buttons) {
   }
 }
 
-function resolveButtonFromQuote(contextInfo, label) {
-  const want = _normLabel(label);
-  if (!want || !contextInfo) return "";
+function resolveButtonFromQuote(contextInfo, selectedValue) {
+  const raw = sanitizeSelectedId(selectedValue);
+  if (!raw || !contextInfo) return "";
+  const want = _normLabel(raw);
+  const coreWant = _coreLabel(raw);
   const pools = [
     quotedButtons(contextInfo.quotedMessage),
     sentButtonStore.get(contextInfo.stanzaId) || [],
   ];
   for (const pool of pools) {
-    const hit = pool.find(
-      (b) => _normLabel(b.label) === want || String(b.id) === String(label),
-    );
-    if (hit) return String(hit.id);
+    const hit = pool.find((b) => {
+      const id = sanitizeSelectedId(b?.id);
+      const label = String(b?.label || "");
+      return (id && id === raw) ||
+        (_normLabel(label) && _normLabel(label) === want) ||
+        (_coreLabel(label) && coreWant && _coreLabel(label) === coreWant);
+    });
+    if (hit?.id) return String(hit.id);
   }
   return "";
 }
@@ -932,17 +1052,25 @@ async function serialize(sock, msg, store = {}) {
 
   m.body = getMessageBody(messageData, m.type);
   m.isButtonReply = false;
-  if (!m.fromMe && (BUTTON_RESPONSE_TYPES.has(m.type) || msgContextInfo?.quotedMessage)) {
-    const isBtnType = BUTTON_RESPONSE_TYPES.has(m.type);
-    const info = isBtnType ? buttonReplyInfo(m.msg, m.type) : { id: "", label: m.body };
-    if (!info.id && msgContextInfo?.quotedMessage) {
-      const resolvedId = resolveButtonFromQuote(msgContextInfo, info.label || m.body);
-      if (resolvedId) {
-        m.body = resolvedId;
-        m.isButtonReply = true;
-      }
-    } else if (info.id) {
+  if (!m.fromMe && BUTTON_RESPONSE_TYPES.has(m.type)) {
+    const info = buttonReplyInfo(m.msg, m.type);
+    // Never execute a client-supplied button ID directly. Resolve it only
+    // against rows in the quoted bot message (or its stanza-scoped cache).
+    // Some clients send a generic action ID alongside the actual selected
+    // title. Try each signal independently so a stale/generic ID cannot mask
+    // a valid row title from the quoted menu.
+    const selections = [...new Set([info.id, info.label, m.body].filter(Boolean))];
+    let resolvedId = "";
+    for (const selected of selections) {
+      resolvedId = resolveButtonFromQuote(msgContextInfo, selected);
+      if (resolvedId) break;
+    }
+    if (resolvedId) {
+      m.body = resolvedId;
       m.isButtonReply = true;
+    } else {
+      // Keep an unverified response as ordinary text; do not dispatch it.
+      m.body = info.label || "";
     }
   }
 
@@ -1867,6 +1995,8 @@ export {
   unwrap,
   isViewOnce,
   safeJson,
+  buttonReplyInfo,
+  resolveButtonFromQuote,
   rememberButtons,
   isIosId,
   chatIsIos,
