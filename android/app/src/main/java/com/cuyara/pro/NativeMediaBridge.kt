@@ -114,6 +114,25 @@ class NativeMediaBridge(context: Context) {
     }
   }
 
+  fun renderStickerCanvasAsync(
+    width: Int,
+    height: Int,
+    text: String,
+    backgroundColor: Int = Color.TRANSPARENT,
+    textColor: Int = Color.WHITE,
+    fontSizePx: Float = 48f,
+    sourceImagePath: String? = null,
+    onComplete: (Result<File>) -> Unit,
+  ) {
+    check(!closed.get()) { "NativeMediaBridge sudah ditutup." }
+    executor.execute {
+      val result = runCatching {
+        renderStickerCanvas(width, height, text, backgroundColor, textColor, fontSizePx, sourceImagePath)
+      }
+      onComplete(result)
+    }
+  }
+
   /**
    * Run FFmpeg asynchronously through FFmpegKitNext. Arguments are passed as
    * individually quoted tokens; they are never sent to a shell.
