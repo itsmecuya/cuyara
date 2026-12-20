@@ -170,6 +170,8 @@ jobs:
           test -s "$DST/libcuyara_node_bridge.so" || { echo "::error::Real JNI bridge artifact is missing."; exit 1; }
           test -s "$DST/libcuyara_node_bridge.so.sha256" || { echo "::error::JNI bridge checksum file is missing."; exit 1; }
           (cd "$DST" && sha256sum -c libnode.so.sha256 && sha256sum -c libcuyara_node_bridge.so.sha256)
+          # CMake compiles the JNI bridge from source; keep the verified prebuilt bridge out of jniLibs to avoid packaging it twice.
+          rm -f "$DST/libcuyara_node_bridge.so" "$DST/libcuyara_node_bridge.so.sha256"
           if [ ! -d "${ANDROID_HOME}/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64" ] || [ ! -x "${ANDROID_HOME}/cmake/3.22.1/bin/cmake" ]; then
             echo "Verified real ARM64 Node.js runtime and JNI bridge — installing pinned NDK r27c & CMake 3.22.1"
             yes | sdkmanager --licenses >/dev/null || true
