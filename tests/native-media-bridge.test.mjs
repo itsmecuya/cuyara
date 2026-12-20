@@ -378,5 +378,5 @@ test("final Sharp-heavy plugin routes use Android-supported Canvas or FFmpeg ada
   const smeme = fs.readFileSync("plugins/sticker/smeme.js", "utf8");
   assert.match(smeme, /runFfmpeg/);
   assert.match(smeme, /isAnimatedWebpBuffer/);
-  assert.doesNotMatch(smeme, /@ffmpeg-installer\\/ffmpeg|execFileAsync|FFMPEG_BIN/);
+  assert.doesNotMatch(smeme, /@ffmpeg-installer\/ffmpeg|execFileAsync|FFMPEG_BIN/);
 });
