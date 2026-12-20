@@ -1,0 +1,80 @@
+name: CUYARA Pro — Regenerate Security Lockfile
+
+on:
+  push:
+    branches:
+      - security/dependency-hardening
+    paths:
+      - package.json
+      - .github/workflows/regenerate-security-lockfile.yml
+
+permissions:
+  contents: write
+
+concurrency:
+  group: security-lockfile-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  regenerate-and-verify:
+    if: ${{ !contains(github.event.head_commit.message, '[security-lockfile]') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout security branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+          fetch-depth: 0
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Regenerate package lock without lifecycle scripts
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+
+      - name: Install exact locked dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Run archive compatibility regression
+        run: node --test tests/archive-dependency-compat.test.mjs
+
+      - name: Run full project tests
+        run: npm test
+
+      - name: Run project syntax checks
+        run: npm run build
+
+      - name: Capture production dependency audit
+        run: |
+          npm audit --omit=dev --json > npm-audit-after.json || true
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const report = JSON.parse(fs.readFileSync('npm-audit-after.json', 'utf8'));
+          const counts = report.metadata?.vulnerabilities || {};
+          console.log('Production dependency audit:', JSON.stringify(counts));
+          NODE
+
+      - name: Upload dependency audit report
+        uses: actions/upload-artifact@v4
+        with:
+          name: cuyara-security-dependency-audit
+          path: npm-audit-after.json
+          retention-days: 14
+
+      - name: Commit generated package lock
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if git diff --quiet -- package-lock.json; then
+            echo "package-lock.json already matches package.json"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package-lock.json
+          git commit -m "[security-lockfile] regenerate lockfile for patched archive dependencies"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
