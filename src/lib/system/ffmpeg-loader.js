@@ -131,7 +131,7 @@ export async function runFfmpeg(argumentsList, { timeoutMs = 10 * 60 * 1000, max
     const result = await executeNativeFfmpeg(argumentsList, { timeoutMs });
     return {
       stdout: String(result.stdout || ""),
-      stderr: String(result.stderr || ""),
+      stderr: String(result.stderr || result.output || ""),
       code: 0,
       signal: null,
       native: true,
