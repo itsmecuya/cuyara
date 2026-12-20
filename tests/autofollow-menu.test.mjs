@@ -171,9 +171,16 @@ test("menu & allmenu: dispatch Native Flow category rows and keep owner category
     const guestButton = guestPayload?.interactiveMessage?.nativeFlowMessage?.buttons?.find((button) => button.name === "single_select");
     assert.ok(guestButton, "Guest #menu should dispatch a category selector");
     const guestSections = JSON.parse(guestButton.buttonParamsJson).sections || [];
-    const guestTitles = guestSections.flatMap((section) => section.rows || []).map((row) => String(row.title || "").toUpperCase());
+    const guestRows = guestSections.flatMap((section) => section.rows || []);
+    const guestTitles = guestRows.map((row) => String(row.title || "").toUpperCase());
     assert.ok(guestTitles.some((title) => title.includes("AI")));
-    assert.equal(guestTitles.some((title) => title.includes("OWNER")), false, "Owner category must not leak to guest");
+    // The general "Owner Bot" contact shortcut is intentionally public. Only
+    // the privileged owner command category must be hidden from guest menus.
+    assert.equal(
+      guestRows.some((row) => String(row.id || "").trim().toLowerCase() === ".allmenu owner"),
+      false,
+      "Privileged owner category command must not leak to guest",
+    );
 
     ownerSpy.sent.length = 0;
     await messageHandler(
