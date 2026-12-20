@@ -169,6 +169,10 @@ class MainActivity : AppCompatActivity() {
     Thread {
       val healthy = CuyaraRuntimeManager.isLocalServerHealthy()
       handler.post {
+        if (isFinishing || isDestroyed) {
+          polling = false
+          return@post
+        }
         if (healthy) {
           polling = false
           val current = webView.url ?: ""
