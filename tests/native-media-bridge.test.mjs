@@ -535,3 +535,19 @@ test("Android video encoding uses MediaCodec with a non-GPL MPEG-4 fallback", as
   assert.ok(!fallbackArgs.includes("h264_mediacodec"));
   assert.ok(fallbackArgs.includes("-pix_fmt"));
 });
+
+test("Canvas plugins render usable fallbacks when optional reference templates are missing", async () => {
+  const fs = await import("node:fs");
+  const calledit = fs.readFileSync("plugins/canvas/calledit.js", "utf8");
+  assert.match(calledit, /drawFallbackCallScreen/);
+  assert.match(calledit, /if \(template\).*else drawFallbackCallScreen/s);
+  assert.doesNotMatch(calledit, /Template belum ada/);
+
+  const vosv2 = fs.readFileSync("plugins/canvas/vosv2.js", "utf8");
+  assert.match(vosv2, /drawFallbackVosv2/);
+  assert.match(vosv2, /getEmojiImage\(part\)\.catch/);
+
+  const attp = fs.readFileSync("plugins/sticker/attp.js", "utf8");
+  assert.match(attp, /src\/assets\/fonts\/Inter-ExtraBold\.otf/);
+  assert.ok(fs.existsSync("src/assets/fonts/Inter-ExtraBold.otf"));
+});
