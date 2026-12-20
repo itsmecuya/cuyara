@@ -9,7 +9,7 @@
 import { ElysiaRuntime } from '../../src/lib/system/bridge.js'
 import fs from 'fs'
 import path from 'path'
-import os from 'os'
+import { getRuntimeTempDir } from '../../src/lib/system/runtime-env.js'
 let _bratVid = null;
 async function getBratVid() {
     if (!_bratVid) {
@@ -46,7 +46,9 @@ const te = ElysiaRuntime.te;
       m.react('🕕')
 
       try {
-          const tempFile = path.join(os.tmpdir(), `brat-${Date.now()}.webp`)
+          const tempDir = getRuntimeTempDir('tmp')
+          await fs.promises.mkdir(tempDir, { recursive: true })
+          const tempFile = path.join(tempDir, `brat-${Date.now()}.webp`)
           const bratVid = await getBratVid()
           const url = await bratVid(text, {
               outputFormat: 'mp4',
