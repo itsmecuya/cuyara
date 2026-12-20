@@ -9,7 +9,7 @@
 import fs from 'fs'
 import os from 'os'
 import path from 'path'
-import archiver from 'archiver'
+import { ZipArchive } from 'archiver'
 import { runFfmpeg } from '../../src/lib/system/ffmpeg-loader.js'
 import { processImageWithFfmpeg, probeImageWithFfmpeg } from '../../src/lib/system/image-processor.js'
 
@@ -576,7 +576,7 @@ const specs = {
       const items = pool.list(c.sender)
       need(items, 1, 'file')
       const out = await new Promise((resolve, reject) => {
-        const archive = archiver('zip', { zlib: { level: 6 } })
+        const archive = new ZipArchive({ zlib: { level: 6 } })
         const chunks = []
         archive.on('data', (d) => chunks.push(d))
         archive.on('error', reject)

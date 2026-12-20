@@ -8,8 +8,8 @@
  */
 import { ElysiaRuntime } from '../../src/lib/system/bridge.js'
 const elysiaGlobal = ElysiaRuntime.elysiaGlobal;
-import { createRequire } from 'module'
 import { URL } from 'url'
+import { ZipArchive } from 'archiver'
 
 const pluginConfig = {
     name: "getweb",
@@ -31,8 +31,6 @@ const pluginConfig = {
   const cheerio = (await import('cheerio'))
 const fs = (__m => __m.default ?? __m)((await import('fs')))
   const path = (__m => __m.default ?? __m)((await import('path')))
-const require = createRequire(import.meta.url);
-  const archiver = require('archiver');
 
   async function handler(m, { conn, sock, text, args, usedPrefix, command, reply }) {
       const client = conn || sock || elysiaGlobal.mainSock;
@@ -67,7 +65,7 @@ const require = createRequire(import.meta.url);
           const $ = cheerio.load(html);
 
           const output = fs.createWriteStream(zipPath);
-          const archive = archiver('zip', { zlib: { level: 9 } });
+          const archive = new ZipArchive({ zlib: { level: 9 } });
 
           const streamPromise = new Promise((resolve, reject) => {
               output.on('close', resolve);

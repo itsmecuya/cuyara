@@ -12,7 +12,7 @@ import path from 'path'
 import zlib from 'zlib'
 import crypto from 'crypto'
 import { spawnSync, spawn } from 'child_process'
-import archiver from 'archiver'
+import { ZipArchive } from 'archiver'
 
 const pluginConfig = {
     name: "cekfile",
@@ -447,7 +447,7 @@ async function buildSimpleDocxFromText(text) {
 <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${paras}</w:body></w:document>`
 
   return new Promise((resolve, reject) => {
-    const archive = archiver('zip', { zlib: { level: 6 } })
+    const archive = new ZipArchive({ zlib: { level: 6 } })
     const chunks = []
     archive.on('data', (d) => chunks.push(d))
     archive.on('error', reject)

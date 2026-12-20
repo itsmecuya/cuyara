@@ -100,14 +100,33 @@ async function startIsolatedServer({ internalToken = undefined } = {}) {
   child.stdout.on("data", (d) => { combinedLogs += d.toString("utf8"); });
   child.stderr.on("data", (d) => { combinedLogs += d.toString("utf8"); });
 
-  await waitForHealth(baseUrl);
-  // Wait briefly for bootRuntime() to initialize LowDB & plugins
-  await waitForRuntimeReady(
-    baseUrl,
-    internalToken && internalToken.length >= 16
-      ? { "x-cuyara-internal-token": internalToken }
-      : {},
-  );
+  try {
+    await waitForHealth(baseUrl);
+    // Wait briefly for bootRuntime() to initialize LowDB & plugins
+    await waitForRuntimeReady(
+      baseUrl,
+      internalToken && internalToken.length >= 16
+        ? { "x-cuyara-internal-token": internalToken }
+        : {},
+    );
+  } catch (error) {
+    if (child.exitCode === null) {
+      child.kill("SIGTERM");
+      await new Promise((resolve) => {
+        const timer = setTimeout(() => {
+          try { child.kill("SIGKILL"); } catch {}
+          resolve();
+        }, 4000);
+        child.once("exit", () => { clearTimeout(timer); resolve(); });
+      });
+    }
+    try { fs.rmSync(tmpRoot, { recursive: true, force: true }); } catch {}
+    const logs = combinedLogs.slice(-12000);
+    throw new Error(
+      `Isolated server startup failed (exitCode=${child.exitCode}, signal=${child.signalCode}): ${error?.message || error}\\n--- server logs (tail) ---\\n${logs}`,
+      { cause: error },
+    );
+  }
 
   async function stop() {
     if (child.exitCode === null) {
