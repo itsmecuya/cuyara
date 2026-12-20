@@ -519,7 +519,7 @@ const specs = {
       const gap = 14
       const W = cols * cell + (cols + 1) * gap
       const H = rows * cell + (rows + 1) * gap
-      const args = await ffm.runMulti(list.map((item) => item.buffer), 'jpg', (ins, out) => {
+      const collageBuffer = await ffm.runMulti(list.map((item) => item.buffer), 'jpg', (ins, out) => {
         const filters = [];
         const layout = [];
         ins.forEach((input, i) => {
@@ -531,7 +531,7 @@ const specs = {
         filters.push(`${ins.map((_, i) => `[v${i}]`).join('')}xstack=inputs=${ins.length}:layout=${layout.join('|')}:fill=white,format=yuv420p[outv]`);
         return [...ins.flatMap((input) => ['-i', input]), '-filter_complex', filters.join(';'), '-map', '[outv]', '-frames:v', '1', '-q:v', '2', out];
       })
-      return { image: args, caption: `🖼️ Kolase ${list.length} foto (${cols}×${rows})` }
+      return { image: collageBuffer, caption: `🖼️ Kolase ${list.length} foto (${cols}×${rows})` }
     }
   },
   slideshow: {
