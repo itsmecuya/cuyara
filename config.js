@@ -119,15 +119,6 @@ const config = {
     blockIfCall: false, // Jika true, bot akan memblokir nomor yang menelpon bot
     autoTyping: false,
     autoRead: false,
-    autoStory: {
-      autoReadStatus: true,
-      autoLikeStatus: false,
-      downloadMediaStatus: true,
-      blacklist: [],
-      whitelist: [],
-      emojis: ["💚", "👍", "🙏"],
-      language: "id",
-    },
     logMessage: true,
     dailyLimitReset: true,
     smartTriggers: false,

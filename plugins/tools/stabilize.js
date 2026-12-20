@@ -29,8 +29,6 @@ const pluginConfig = {
   const path = (__m => __m.default ?? __m)((await import('node:path')))
   const os = (__m => __m.default ?? __m)((await import('node:os')))
   const crypto = (__m => __m.default ?? __m)((await import('node:crypto')))
-const { promisify } = (await import('node:util'))
-
 
   const formatBytes = (bytes, decimals = 2) => {
       if (!bytes || bytes === 0) return '0 Bytes';
@@ -137,22 +135,27 @@ const { promisify } = (await import('node:util'))
           let duration = 0;
           try {
               const probeRes = await runFfmpeg([
-                  '-hide_banner',
-                  '-i', tmpIn,
-                  '-t', '0.001',
-                  '-f', 'null',
-                  '-'
-              ], { timeoutMs: 30000 });
-              const durationMatch = String(probeRes.stderr || '').match(/Duration:\\s*(\\d+):(\\d+):(\\d+(?:\\.\\d+)?)/);
+                  '-hide_banner', '-i', tmpIn, '-t', '0.001', '-f', 'null', '-'
+              ], { timeoutMs: 30000, maxBuffer: 10 * 1024 * 1024 });
+              const probeText = `${probeRes.stderr || ''}\n${probeRes.stdout || ''}`;
+              const durationMatch = probeText.match(/Duration:\\s*(\\d+):(\\d+):(\\d+(?:\\.\\d+)?)/i);
               if (durationMatch) {
                   duration = Number(durationMatch[1]) * 3600 + Number(durationMatch[2]) * 60 + Number(durationMatch[3]);
               }
-
               if (duration > 120) {
                   return reply(`❌ Durasi video terlalu panjang (${formatDuration(duration)})!\nMaksimal durasi yang diizinkan adalah 120 detik (2 menit).`);
               }
           } catch (e) {
               console.warn('[STABILIZE PROBE WARN]', e?.message || e);
+          }
+
+          const filterResult = await runFfmpeg(['-hide_banner', '-filters'], {
+              timeoutMs: 30000,
+              maxBuffer: 10 * 1024 * 1024,
+          });
+          const availableFilters = `${filterResult.stdout || ''}\n${filterResult.stderr || ''}`;
+          if (!/vidstabdetect/.test(availableFilters) || !/vidstabtransform/.test(availableFilters)) {
+              throw new Error('Build FFmpeg pada perangkat ini belum menyertakan filter vid.stab; fitur stabilisasi belum didukung oleh runtime ini.');
           }
 
           await runFfmpeg([
@@ -184,7 +187,7 @@ const { promisify } = (await import('node:util'))
               '-c:a', 'aac',
               '-b:a', '128k',
               tmpOut
-          ], { timeoutMs: 300000, maxBuffer: 10 * 1024 * 1024 });
+          ], { timeoutMs: 10 * 60 * 1000, maxBuffer: 10 * 1024 * 1024 });
 
           if (!fs.existsSync(tmpOut) || fs.statSync(tmpOut).size === 0) {
               throw new Error('Hasil video stabilisasi kosong atau tidak terbentuk.');

@@ -410,12 +410,14 @@ try {
 } catch { }
 
 const spamDelayTracker = new Map();
-setInterval(() => {
+const spamDelayCleanupTimer = setInterval(() => {
   const now = Date.now();
   for (const [k, v] of spamDelayTracker) {
     if (now - v > 15000) spamDelayTracker.delete(k);
   }
 }, 30000);
+// This housekeeping timer must not keep short-lived test/CLI processes alive.
+spamDelayCleanupTimer.unref?.();
 
 let _smartTriggerThumb = undefined;
 async function getSmartTriggerThumb() {
