@@ -424,3 +424,21 @@ test("audio cut uses app-private temp storage and does not delete externally dow
   assert.match(source, /ownsInputPath && existsSync\(inputPath\)/);
   assert.doesNotMatch(source, /process\.cwd\(\).*database.*tmp/);
 });
+
+test("Android media plugins keep temporary files under the app-private runtime directory", async () => {
+  const fs = await import("node:fs");
+  const cases = [
+    ["plugins/tools/trim.js", /getRuntimeTempDir\("tmp"\)/],
+    ["plugins/convert/tovn.js", /getRuntimeTempDir\('tmp'\)/],
+    ["plugins/convert/voice.js", /getRuntimeTempDir\('tmp'\)/],
+    ["plugins/channel/upstikeraudio.js", /getRuntimeTempDir\("tmp"\)/],
+    ["plugins/rich/bratvidaudio.js", /getRuntimeTempDir\("tmp"\)/],
+    ["src/lib/features/elysia-audiofx.js", /getRuntimeTempDir\("tmp"\)/],
+    ["src/lib/system/image-processor.js", /getRuntimeTempDir\("tmp"\)/],
+  ];
+  for (const [file, expected] of cases) {
+    const source = fs.readFileSync(file, "utf8");
+    assert.match(source, expected, file);
+    assert.doesNotMatch(source, /os\.tmpdir\(\)|process\.cwd\(\).*storage.*temp/, file);
+  }
+});
