@@ -383,11 +383,11 @@ function registerPlugin(plugin) {
 
   for (const a of aliases) {
     const existing = pluginStore.aliases.get(a);
-    if (existing && existing !== primaryName) {
+    if (existing && existing !== plugin) {
       pluginLoadDiagnostics.aliasCollisions.push({
         alias: a,
-        kept: existing,
-        shadowed: primaryName,
+        kept: existing?.filePath || existing?.config?.name || String(existing),
+        shadowed: plugin.filePath || primaryName,
       });
       continue;
     }
@@ -407,10 +407,22 @@ function registerPlugin(plugin) {
       .basename(plugin.filePath || primaryName, path.extname(plugin.filePath || ""))
       .toLowerCase()
       .replace(/[^a-z0-9_-]+/g, "-");
-    const candidates = [stem, `${categoryLower}_${stem}`];
-    const fallbackCommand = candidates.find((candidate) =>
-      candidate && !pluginStore.commands.has(candidate) && !pluginStore.aliases.has(candidate)
+    const baseCandidates = [stem, `${categoryLower}_${stem}`].filter(Boolean);
+    let fallbackCommand = baseCandidates.find((candidate) =>
+      !pluginStore.commands.has(candidate) && !pluginStore.aliases.has(candidate)
     );
+    if (!fallbackCommand) {
+      // Duplicate basenames can occur across nested plugin directories. Add a
+      // deterministic numeric suffix so every loaded module still has a route.
+      const base = `${categoryLower}_${stem || "plugin"}`;
+      for (let suffix = 2; suffix < 10000; suffix++) {
+        const candidate = `${base}_${suffix}`;
+        if (!pluginStore.commands.has(candidate) && !pluginStore.aliases.has(candidate)) {
+          fallbackCommand = candidate;
+          break;
+        }
+      }
+    }
     if (fallbackCommand) {
       pluginStore.commands.set(fallbackCommand, plugin);
       pluginLoadDiagnostics.commandCollisions.push({
@@ -537,7 +549,14 @@ async function loadPlugins(pluginsDir) {
       plugin.config.category = category;
     }
     plugin.config.isEnabled = true;
-    if (registerPlugin(plugin)) pluginLoadDiagnostics.loadedFiles++;
+    if (registerPlugin(plugin)) {
+      pluginLoadDiagnostics.loadedFiles++;
+    } else {
+      pluginLoadDiagnostics.failedFiles.push({
+        file: filePath,
+        reason: "Plugin berhasil diimpor tetapi gagal didaftarkan: config.name/command tidak valid.",
+      });
+    }
   }
 
   if (pluginLoadDiagnostics.failedFiles.length) {
