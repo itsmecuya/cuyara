@@ -7,7 +7,7 @@
 ————–· 「 YT : @ITSME-CUYA 」·–————
  */
 import { ElysiaRuntime } from '../../src/lib/system/bridge.js'
-import { execFile } from 'node:child_process'
+import { runFfmpeg } from '../../src/lib/system/ffmpeg-loader.js'
 
 const pluginConfig = {
     name: "stabilize",
@@ -29,9 +29,6 @@ const pluginConfig = {
   const path = (__m => __m.default ?? __m)((await import('node:path')))
   const os = (__m => __m.default ?? __m)((await import('node:os')))
   const crypto = (__m => __m.default ?? __m)((await import('node:crypto')))
-const { promisify } = (await import('node:util'))
-
-  const execFileAsync = promisify(execFile);
 
   const formatBytes = (bytes, decimals = 2) => {
       if (!bytes || bytes === 0) return '0 Bytes';
@@ -137,20 +134,14 @@ const { promisify } = (await import('node:util'))
 
           let duration = 0;
           try {
-              const probeRes = await execFileAsync('ffprobe', [
-                  '-v', 'quiet',
-                  '-print_format', 'json',
-                  '-show_format',
-                  '-show_streams',
-                  tmpIn
-              ]);
-              const probeData = JSON.parse(probeRes.stdout || '{}');
-              duration = parseFloat(
-                  probeData.format?.duration ||
-                  (probeData.streams || []).find(s => s.codec_type === 'video')?.duration ||
-                  0
-              );
-
+              const probeRes = await runFfmpeg([
+                  '-hide_banner', '-i', tmpIn, '-t', '0.001', '-f', 'null', '-'
+              ], { timeoutMs: 30000, maxBuffer: 10 * 1024 * 1024 });
+              const probeText = `${probeRes.stderr || ''}\n${probeRes.stdout || ''}`;
+              const durationMatch = probeText.match(/Duration:\\s*(\\d+):(\\d+):(\\d+(?:\\.\\d+)?)/i);
+              if (durationMatch) {
+                  duration = Number(durationMatch[1]) * 3600 + Number(durationMatch[2]) * 60 + Number(durationMatch[3]);
+              }
               if (duration > 120) {
                   return reply(`❌ Durasi video terlalu panjang (${formatDuration(duration)})!\nMaksimal durasi yang diizinkan adalah 120 detik (2 menit).`);
               }
@@ -158,14 +149,23 @@ const { promisify } = (await import('node:util'))
               console.warn('[STABILIZE PROBE WARN]', e?.message || e);
           }
 
-          await execFileAsync('ffmpeg', [
+          const filterResult = await runFfmpeg(['-hide_banner', '-filters'], {
+              timeoutMs: 30000,
+              maxBuffer: 10 * 1024 * 1024,
+          });
+          const availableFilters = `${filterResult.stdout || ''}\n${filterResult.stderr || ''}`;
+          if (!/vidstabdetect/.test(availableFilters) || !/vidstabtransform/.test(availableFilters)) {
+              throw new Error('Build FFmpeg pada perangkat ini belum menyertakan filter vid.stab; fitur stabilisasi belum didukung oleh runtime ini.');
+          }
+
+          await runFfmpeg([
               '-y',
               '-loglevel', 'error',
               '-i', tmpIn,
               '-vf', `vidstabdetect=stepsize=6:shakiness=${shakiness}:accuracy=${accuracy}:result=${trfFile}`,
               '-f', 'null',
               '-'
-          ], { maxBuffer: 10 * 1024 * 1024 });
+          ], { timeoutMs: 180000, maxBuffer: 10 * 1024 * 1024 });
 
           if (!fs.existsSync(trfFile)) {
               throw new Error('Gagal menganalisis guncangan video (Pass 1).');
@@ -175,7 +175,7 @@ const { promisify } = (await import('node:util'))
               ? `vidstabtransform=input=${trfFile}:tripod=1:crop=keep:optzoom=0:zoom=${zoom}:interpol=bilinear`
               : `vidstabtransform=input=${trfFile}:smoothing=${smoothing}:optalgo=gauss:maxshift=${maxshift}:maxangle=${maxangle}:crop=keep:optzoom=0:zoom=${zoom}:interpol=bilinear`;
 
-          await execFileAsync('ffmpeg', [
+          await runFfmpeg([
               '-y',
               '-loglevel', 'error',
               '-i', tmpIn,
@@ -187,7 +187,7 @@ const { promisify } = (await import('node:util'))
               '-c:a', 'aac',
               '-b:a', '128k',
               tmpOut
-          ], { maxBuffer: 10 * 1024 * 1024 });
+          ], { timeoutMs: 10 * 60 * 1000, maxBuffer: 10 * 1024 * 1024 });
 
           if (!fs.existsSync(tmpOut) || fs.statSync(tmpOut).size === 0) {
               throw new Error('Hasil video stabilisasi kosong atau tidak terbentuk.');
