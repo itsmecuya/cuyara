@@ -182,12 +182,11 @@ const te = ElysiaRuntime.te;
                   if (duration > 10) {
                       await m.reply(`❌ Video terlalu panjang!\n\n> Durasi: ${duration.toFixed(1)} detik\n> Maksimal: 10 detik`)
                       await m.react('☢')
-                      if (fs.existsSync(tempVideo)) fs.unlinkSync(tempVideo)
                       return
                   }
-              } catch (e) { throw e }
-
-              if (fs.existsSync(tempVideo)) fs.unlinkSync(tempVideo)
+              } finally {
+                  try { if (fs.existsSync(tempVideo)) fs.unlinkSync(tempVideo) } catch {}
+              }
           }
 
           const packname = options.packname || botConfig.sticker?.packname || botConfig.bot?.name || 'Bot'
