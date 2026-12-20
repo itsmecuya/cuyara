@@ -358,3 +358,25 @@ test("Android bundle retains the official NAPI Canvas ARM64 addon", async () => 
   assert.doesNotMatch(audit, /const forbiddenPackages = \[[\s\S]*?"@napi-rs\/canvas"/);
   assert.match(audit, /NAPI Canvas Android ARM64 binary/);
 });
+
+test("final Sharp-heavy plugin routes use Android-supported Canvas or FFmpeg adapters", async () => {
+  const fs = await import("node:fs");
+  for (const file of [
+    "plugins/maker/balogo.js",
+    "plugins/maker/sroast.js",
+    "plugins/search/chrona.js",
+    "plugins/tools/palette.js",
+    "plugins/sticker/smeme.js"
+  ]) {
+    const source = fs.readFileSync(file, "utf8");
+    assert.doesNotMatch(source, /from ["']sharp["']|require\(["']sharp["']\)/);
+  }
+  const chrona = fs.readFileSync("plugins/search/chrona.js", "utf8");
+  assert.match(chrona, /renderSvgPng/);
+  const palette = fs.readFileSync("plugins/tools/palette.js", "utf8");
+  assert.match(palette, /getImageData/);
+  const smeme = fs.readFileSync("plugins/sticker/smeme.js", "utf8");
+  assert.match(smeme, /runFfmpeg/);
+  assert.match(smeme, /isAnimatedWebpBuffer/);
+  assert.doesNotMatch(smeme, /@ffmpeg-installer\\/ffmpeg|execFileAsync|FFMPEG_BIN/);
+});
