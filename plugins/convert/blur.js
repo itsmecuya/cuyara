@@ -6,7 +6,7 @@
 ✧ channel: https://whatsapp.com/channel/0029Vb9lh6PC6Zvq7Mq3H40d
 ————–· 「 YT : @ITSME-CUYA 」·–————
  */
-import sharp from 'sharp'
+import { processImageWithFfmpeg } from '../../src/lib/system/image-processor.js'
 
 const pluginConfig = {
     name: "blur",
@@ -52,11 +52,10 @@ async function handler(m, { conn, sock, args, usedPrefix = '.', command = 'blur'
   const level = Math.min(50, Math.max(1, Number(args[0]) || 12))
   await m.react('⏳')
   try {
-    const out = await sharp(media.buffer, { failOn: 'none' })
-      .rotate()
-      .blur(level)
-      .jpeg({ quality: 90 })
-      .toBuffer()
+    const out = await processImageWithFfmpeg(media.buffer, [
+      '-vf', `boxblur=${level}:1`,
+      '-q:v', '3'
+    ])
 
     await client.sendMessage(
       m.chat,
