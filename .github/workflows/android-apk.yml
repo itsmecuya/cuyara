@@ -296,7 +296,9 @@ jobs:
           # npm ci runs on Linux CI, so explicitly fetch the exact Android binary version
           # recorded by the root lockfile instead of accidentally bundling Linux Skia.
           CANVAS_ANDROID_VERSION="$(node -e "const l=require('./package-lock.json'); const p=l.packages?.['node_modules/@napi-rs/canvas-android-arm64']; if(!p?.version) process.exit(1); process.stdout.write(p.version)")"
-          CANVAS_TARBALL="$(npm pack --silent "@napi-rs/canvas-android-arm64@$CANVAS_ANDROID_VERSION" --pack-destination "$RUNNER_TEMP")"
+          CANVAS_TARBALL_NAME="$(npm pack --silent "@napi-rs/canvas-android-arm64@$CANVAS_ANDROID_VERSION" --pack-destination "$RUNNER_TEMP")"
+          CANVAS_TARBALL="$RUNNER_TEMP/$CANVAS_TARBALL_NAME"
+          test -s "$CANVAS_TARBALL"
           rm -rf "$DEST/node_modules/@napi-rs/canvas-android-arm64"
           mkdir -p "$DEST/node_modules/@napi-rs/canvas-android-arm64"
           tar -xzf "$CANVAS_TARBALL" -C "$DEST/node_modules/@napi-rs/canvas-android-arm64" --strip-components=1
