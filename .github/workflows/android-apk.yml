@@ -100,20 +100,25 @@ jobs:
           PR_BRANCH: ${{ github.head_ref }}
         run: |
           RUN_ID=""
-          # The PR branch builds a pinned upstream FFmpegKitNext v9.0.0 AAR
-          # with libwebp enabled. Wait for that artifact instead of silently
-          # validating against the older main artifact without libwebp.
+          # FFmpegKitNext is pinned to upstream v9.0.0 and built independently
+          # of CUYARA source changes. Prefer a successful artifact from this PR
+          # branch when present; otherwise use the latest successful main build.
+          # This avoids waiting forever for a branch-specific build that is not
+          # triggered by ordinary PR source changes.
           for attempt in $(seq 1 60); do
-            RUN_ID="$(gh run list --workflow build-ffmpegkitnext-android.yml --branch "$PR_BRANCH" --limit 1 --json databaseId,status,conclusion --jq '[.[] | select(.status == "completed" and .conclusion == "success")][0].databaseId // empty')"
+            RUN_ID="$(gh run list --workflow build-ffmpegkitnext-android.yml --branch "$PR_BRANCH" --limit 10 --json databaseId,status,conclusion --jq '[.[] | select(.status == "completed" and .conclusion == "success")][0].databaseId // empty')"
+            if [[ -z "$RUN_ID" ]]; then
+              RUN_ID="$(gh run list --workflow build-ffmpegkitnext-android.yml --branch main --limit 10 --json databaseId,status,conclusion --jq '[.[] | select(.status == "completed" and .conclusion == "success")][0].databaseId // empty')"
+            fi
             if [[ -n "$RUN_ID" ]]; then break; fi
-            echo "Waiting for the PR-branch FFmpegKitNext build (attempt $attempt/60)..."
+            echo "Waiting for a successful FFmpegKitNext ARM64 + libwebp artifact (attempt $attempt/60)..."
             sleep 30
           done
           if [[ -z "$RUN_ID" ]]; then
-            echo "::error::No successful FFmpegKitNext ARM64 + libwebp artifact was built for this PR branch."
+            echo "::error::No successful FFmpegKitNext ARM64 + libwebp artifact was available from this PR branch or main."
             exit 1
           fi
-          echo "Using PR-branch FFmpegKitNext artifact from run $RUN_ID"
+          echo "Using FFmpegKitNext artifact from workflow run $RUN_ID"
           echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
 
       - name: Download official FFmpegKitNext Android AAR
