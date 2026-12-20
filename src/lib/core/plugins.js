@@ -354,9 +354,8 @@ function registerPlugin(plugin) {
     return false;
   }
 
-  // Preserve every successfully imported plugin in the full registry.
+  // Preserve every successfully registered plugin in the full registry.
   plugin.config.isEnabled = true;
-  pluginStore.all.add(plugin);
 
   const { name, alias, category } = plugin.config;
 
@@ -368,6 +367,7 @@ function registerPlugin(plugin) {
   }
 
   plugin.config.runtimeCommand = primaryName;
+  pluginStore.all.add(plugin);
 
   for (const n of names) {
     const existing = pluginStore.commands.get(n);
