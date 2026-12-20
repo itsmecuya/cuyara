@@ -11,7 +11,12 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import { NativeDependencyError } from "./sharp-loader.js";
+import { executeNativeFfmpeg, isNativeMediaBridgeConfigured } from "./native-media-bridge.js";
+
+const execFileAsync = promisify(execFile);
 
 let cachedResult = null;
 let lastError = null;
@@ -156,5 +161,53 @@ export function getFfmpegDiagnostics() {
     disabledByEnv: isDisabledByEnv(),
     available: cachedResult ? true : lastError ? false : null,
     error: lastError ? lastError.message : null,
+  };
+}
+
+/**
+ * Run FFmpeg through the authenticated Android FFmpegKitNext bridge or a
+ * lazily-resolved desktop binary. Never invoke a shell or desktop binary on
+ * Android. The return shape is compatible with execFile's stdout/stderr use.
+ */
+export async function runFfmpeg(argumentsList, {
+  timeoutMs = 10 * 60 * 1000,
+  maxBuffer = 32 * 1024 * 1024,
+} = {}) {
+  if (!Array.isArray(argumentsList) || argumentsList.length === 0 ||
+      argumentsList.some((arg) => typeof arg !== "string")) {
+    throw new TypeError("FFmpeg arguments harus berupa array string yang tidak kosong.");
+  }
+
+  if (isNativeMediaBridgeConfigured()) {
+    const result = await executeNativeFfmpeg(argumentsList, { timeoutMs });
+    return {
+      stdout: String(result.stdout || ""),
+      stderr: String(result.stderr || result.output || ""),
+      code: 0,
+      signal: null,
+      native: true,
+      sessionId: result.sessionId ?? null,
+    };
+  }
+
+  if (process.platform === "android") {
+    throw new NativeDependencyError(
+      "ffmpeg",
+      "FFmpegKitNext Native Media Bridge belum tersedia pada runtime Android ini.",
+    );
+  }
+
+  const binaryPath = await requireFfmpegPath();
+  const result = await execFileAsync(binaryPath, argumentsList, {
+    timeout: timeoutMs,
+    maxBuffer,
+    windowsHide: true,
+  });
+  return {
+    stdout: String(result.stdout || ""),
+    stderr: String(result.stderr || ""),
+    code: 0,
+    signal: null,
+    native: false,
   };
 }
