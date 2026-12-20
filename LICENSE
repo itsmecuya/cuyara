@@ -1,0 +1,28 @@
+CUYARA Pro — License Status Notice
+====================================
+
+Package: com.cuyara.pro
+Owner / Developer: SURYA ALFARIZKY (@ITSME.CUYA)
+Repository: https://github.com/itsmecuya/cuyara
+Reference License Source: https://github.com/itsmecuya/CUYARA-CORE
+
+STATUS: RELEASE BLOCKER — PENDING VERIFIED CCPL v1.0 TEXT
+
+Catatan verifikasi lisensi:
+- Pemilik proyek menetapkan bahwa lisensi CUYARA Pro wajib mengikuti
+  CCPL v1.0 — CUYARA Core Proprietary License dari repositori
+  https://github.com/itsmecuya/CUYARA-CORE.
+- Pada saat audit finalisasi dilakukan, repositori referensi
+  https://github.com/itsmecuya/CUYARA-CORE dan teks resmi CCPL v1.0
+  tidak tersedia / tidak dapat diverifikasi secara publik melalui audit.
+- Berkas package.json saat ini sengaja tetap mempertahankan nilai
+  `"license": "ISC"` agar tidak terjadi ketidaksesuaian atau pemalsuan
+  teks lisensi secara sepihak.
+
+Tindakan yang wajib dilakukan pemilik proyek sebelum rilis publik:
+1. Lampirkan atau unggah teks resmi dan lengkap CCPL v1.0 dari
+   https://github.com/itsmecuya/CUYARA-CORE ke berkas LICENSE ini.
+2. Setelah teks resmi terverifikasi, perbarui field `"license"` pada
+   package.json dan badge lisensi di README.md agar selaras.
+
+Tidak ada klausul lisensi proprietary CCPL v1.0 yang dikarang di berkas ini.

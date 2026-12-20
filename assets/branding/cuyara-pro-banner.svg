@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="360" viewBox="0 0 1280 360">
+  <defs>
+    <radialGradient id="bnBg" cx="24%" cy="48%" r="78%">
+      <stop offset="0%" stop-color="#230E47"/>
+      <stop offset="45%" stop-color="#0B0417"/>
+      <stop offset="100%" stop-color="#020105"/>
+    </radialGradient>
+    <radialGradient id="bnGlow" cx="78%" cy="22%" r="48%">
+      <stop offset="0%" stop-color="#9333EA" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#9333EA" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="bnRing" x1="15%" y1="10%" x2="88%" y2="90%">
+      <stop offset="0%" stop-color="#E9D5FF"/>
+      <stop offset="40%" stop-color="#A855F7"/>
+      <stop offset="100%" stop-color="#6D28D9"/>
+    </linearGradient>
+    <linearGradient id="bnText" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#C084FC"/>
+      <stop offset="100%" stop-color="#7C3AED"/>
+    </linearGradient>
+    <pattern id="bnGrid" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#C084FC" stroke-opacity="0.06" stroke-width="1"/>
+    </pattern>
+  </defs>
+  <rect width="1280" height="360" rx="22" fill="url(#bnBg)"/>
+  <rect width="1280" height="360" rx="22" fill="url(#bnGlow)"/>
+  <rect width="1280" height="360" rx="22" fill="url(#bnGrid)"/>
+  <rect x="2" y="2" width="1276" height="356" rx="20" fill="none" stroke="#A855F7" stroke-opacity="0.32" stroke-width="2"/>
+
+  <!-- Original Emblem -->
+  <g transform="translate(88 76) scale(0.41)">
+    <rect width="512" height="512" rx="112" fill="#0B0417" stroke="#A855F7" stroke-opacity="0.55" stroke-width="6"/>
+    <polygon points="256,64 422,160 422,352 256,448 90,352 90,160" fill="#170A33" stroke="#7C3AED" stroke-opacity="0.45" stroke-width="4"/>
+    <path d="M 342 174 A 118 118 0 1 0 342 338" fill="none" stroke="url(#bnRing)" stroke-width="46" stroke-linecap="round"/>
+    <path d="M 272 198 L 302 246 L 352 256 L 302 266 L 272 314 L 248 266 L 204 256 L 248 246 Z" fill="#E9D5FF"/>
+    <circle cx="364" cy="148" r="15" fill="#C084FC"/>
+    <circle cx="364" cy="148" r="7" fill="#FFFFFF"/>
+  </g>
+
+  <!-- Title & Tagline -->
+  <g transform="translate(340 120)">
+    <rect x="0" y="-26" width="218" height="28" rx="8" fill="#1B0C36" stroke="#A855F7" stroke-opacity="0.48" stroke-width="1.2"/>
+    <text x="14" y="-7" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="13" font-weight="700" letter-spacing="1.4" fill="#DDD6FE">AMOLED PURPLE EDITION</text>
+    <text x="0" y="64" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="68" font-weight="800" letter-spacing="-1.5" fill="#F5F3FF">CUYARA <tspan fill="url(#bnText)">Pro</tspan></text>
+    <text x="0" y="108" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="22" font-weight="500" fill="#C4B5FD">WhatsApp Multi-Device Automation Control Center</text>
+    <text x="0" y="142" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="14" fill="#A79BC4">com.cuyara.pro  ·  v1.0.0 (1)  ·  1.240+ Modular Plugins  ·  by @ITSME.CUYA</text>
+  </g>
+
+  <!-- Right subtle orbital lines -->
+  <circle cx="1160" cy="180" r="130" fill="none" stroke="#9333EA" stroke-opacity="0.16" stroke-width="1.5"/>
+  <circle cx="1160" cy="180" r="92" fill="none" stroke="#C084FC" stroke-opacity="0.2" stroke-width="1.5" stroke-dasharray="6 8"/>
+  <circle cx="1070" cy="128" r="5" fill="#C084FC"/>
+  <circle cx="1232" cy="240" r="4" fill="#9333EA"/>
+</svg>

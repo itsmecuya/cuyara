@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="app_name">CUYARA Pro</string>
+  <string name="title_activity_main">CUYARA Pro</string>
+  <string name="notification_channel_runtime">CUYARA Pro Runtime</string>
+  <string name="notification_channel_alerts">CUYARA Pro Alerts</string>
+</resources>

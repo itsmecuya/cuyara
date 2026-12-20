@@ -1,0 +1,132 @@
+plugins {
+  id("com.android.application")
+  id("org.jetbrains.kotlin.android")
+}
+
+def cuyaraVersionCode = (project.findProperty("cuyara.versionCode") ?: System.getenv("VERSION_CODE") ?: "1").toString().toInteger()
+def cuyaraVersionName = (project.findProperty("cuyara.versionName") ?: System.getenv("VERSION_NAME") ?: "1.0.0").toString()
+def requireNative = (project.findProperty("cuyara.requireNative") ?: "false").toString().toBoolean()
+def prebuiltLibNode = file("src/main/cpp/prebuilt/arm64-v8a/libnode.so")
+def hasRealLibNode = prebuiltLibNode.exists() && prebuiltLibNode.length() > 0
+
+if (requireNative && !hasRealLibNode) {
+  throw new GradleException(
+    "CUYARA Pro: -Pcuyara.requireNative=true tetapi libnode.so (arm64-v8a) tidak ditemukan di ${prebuiltLibNode.path}. " +
+    "Bangun menggunakan .github/workflows/build-node-android-arm64.yml terlebih dahulu."
+  )
+}
+
+android {
+  namespace = "com.cuyara.pro"
+  compileSdk = 35
+  ndkVersion = "27.2.12479018"
+
+  defaultConfig {
+    applicationId = "com.cuyara.pro"
+    minSdk = 26
+    targetSdk = 35
+    versionCode = cuyaraVersionCode
+    versionName = cuyaraVersionName
+
+    ndk {
+      abiFilters "arm64-v8a"
+    }
+
+    buildConfigField("boolean", "EMBEDDED_LIBNODE_BUNDLED", hasRealLibNode ? "true" : "false")
+
+    if (hasRealLibNode) {
+      externalNativeBuild {
+        cmake {
+          cppFlags "-std=c++17 -O2 -Wall -Wextra"
+          arguments "-DANDROID_STL=c++_shared", "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON"
+          abiFilters "arm64-v8a"
+        }
+      }
+    }
+  }
+
+  if (hasRealLibNode) {
+    externalNativeBuild {
+      cmake {
+        path = file("src/main/cpp/CMakeLists.txt")
+        version = "3.22.1"
+      }
+    }
+    sourceSets {
+      main {
+        jniLibs.srcDirs = ["src/main/jniLibs", "src/main/cpp/prebuilt"]
+      }
+    }
+  }
+
+  signingConfigs {
+    def storeFileProp = project.findProperty("android.injected.signing.store.file") ?: System.getenv("ANDROID_STORE_FILE")
+    def storePassProp = project.findProperty("android.injected.signing.store.password") ?: System.getenv("ANDROID_KEYSTORE_PASSWORD")
+    def keyAliasProp = project.findProperty("android.injected.signing.key.alias") ?: System.getenv("ANDROID_KEY_ALIAS")
+    def keyPassProp = project.findProperty("android.injected.signing.key.password") ?: System.getenv("ANDROID_KEY_PASSWORD")
+    if (storeFileProp && storePassProp && keyAliasProp && keyPassProp) {
+      release {
+        storeFile = file(storeFileProp.toString())
+        storePassword = storePassProp.toString()
+        keyAlias = keyAliasProp.toString()
+        keyPassword = keyPassProp.toString()
+      }
+    }
+  }
+
+  buildTypes {
+    debug {
+      debuggable = true
+      minifyEnabled = false
+      applicationIdSuffix = ""
+    }
+    release {
+      minifyEnabled = true
+      shrinkResources = false
+      proguardFiles(
+        getDefaultProguardFile("proguard-android-optimize.txt"),
+        "proguard-rules.pro"
+      )
+      if (signingConfigs.findByName("release") != null) {
+        signingConfig = signingConfigs.getByName("release")
+      }
+    }
+  }
+
+  buildFeatures {
+    buildConfig = true
+  }
+
+  compileOptions {
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
+  }
+
+  kotlinOptions {
+    jvmTarget = "17"
+  }
+
+  packaging {
+    jniLibs {
+      // Required for uncompressed 16 KB page-aligned shared libraries on Android 15+
+      useLegacyPackaging = false
+      pickFirsts += ["lib/arm64-v8a/libc++_shared.so"]
+    }
+    resources {
+      excludes += [
+        "META-INF/LICENSE*",
+        "META-INF/NOTICE*",
+        "META-INF/AL2.0",
+        "META-INF/LGPL2.1"
+      ]
+    }
+  }
+}
+
+dependencies {
+  implementation("androidx.core:core-ktx:1.15.0")
+  implementation("androidx.appcompat:appcompat:1.7.0")
+  implementation("androidx.activity:activity-ktx:1.9.3")
+  implementation("androidx.webkit:webkit:1.12.1")
+  implementation("com.google.android.material:material:1.12.0")
+}

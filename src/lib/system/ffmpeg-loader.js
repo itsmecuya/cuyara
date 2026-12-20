@@ -1,0 +1,160 @@
+/**
+ * CUYARA Pro — Centralized Lazy FFmpeg Path Resolver
+ * Supports explicit `CUYARA_FFMPEG_PATH` override (for Android JNI/custom binaries)
+ * and falls back lazily to `@ffmpeg-installer/ffmpeg` on compatible desktop/server platforms.
+ *
+ * Rules:
+ * - Never assumes a Linux x64 binary is usable on Android.
+ * - Never executes incompatible binaries during discovery.
+ * - Never fakes media conversion outputs when FFmpeg is unavailable.
+ */
+
+import fs from "node:fs";
+import path from "node:path";
+import { NativeDependencyError } from "./sharp-loader.js";
+
+let cachedResult = null;
+let lastError = null;
+let customInstallerLoader = null;
+
+function isDisabledByEnv() {
+  const v = String(process.env.CUYARA_DISABLE_FFMPEG || "").trim().toLowerCase();
+  return v === "1" || v === "true" || v === "yes";
+}
+
+function isUsableBinaryFile(filePath) {
+  if (!filePath || typeof filePath !== "string") return false;
+  const resolved = path.resolve(filePath.trim());
+  try {
+    const stat = fs.statSync(resolved);
+    if (!stat.isFile()) return false;
+    // Check execute bit on POSIX platforms
+    if (process.platform !== "win32") {
+      fs.accessSync(resolved, fs.constants.X_OK);
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Reset cached state (intended for automated tests only). */
+export function resetFfmpegLoaderState() {
+  cachedResult = null;
+  lastError = null;
+}
+
+/** Inject custom `@ffmpeg-installer/ffmpeg` loader (intended for automated tests only). */
+export function setFfmpegInstallerOverride(loaderFn) {
+  customInstallerLoader = typeof loaderFn === "function" ? loaderFn : null;
+  resetFfmpegLoaderState();
+}
+
+/**
+ * Lazily resolve FFmpeg executable path.
+ * Priority:
+ * 1. CUYARA_FFMPEG_PATH env var (must exist as executable file; never runs it)
+ * 2. @ffmpeg-installer/ffmpeg (skipped on Android to avoid incompatible desktop binary assumptions)
+ *
+ * Returns { path, source } or null if unavailable.
+ */
+export async function resolveFfmpegInfo() {
+  if (cachedResult) return cachedResult;
+
+  if (isDisabledByEnv()) {
+    lastError = new NativeDependencyError(
+      "ffmpeg",
+      "FFmpeg dinonaktifkan melalui CUYARA_DISABLE_FFMPEG.",
+    );
+    return null;
+  }
+
+  const override = String(process.env.CUYARA_FFMPEG_PATH || "").trim();
+  if (override) {
+    if (isUsableBinaryFile(override)) {
+      cachedResult = { path: path.resolve(override), source: "CUYARA_FFMPEG_PATH" };
+      lastError = null;
+      return cachedResult;
+    }
+    lastError = new NativeDependencyError(
+      "ffmpeg",
+      `CUYARA_FFMPEG_PATH tidak ditemukan atau tidak dapat dieksekusi: ${override}`,
+    );
+    return null;
+  }
+
+  // On Android, do not assume npm desktop binary packages (@ffmpeg-installer/ffmpeg) work.
+  if (process.platform === "android" && !customInstallerLoader) {
+    lastError = new NativeDependencyError(
+      "ffmpeg",
+      "FFmpeg tidak tersedia untuk Android tanpa CUYARA_FFMPEG_PATH atau library native Android yang kompatibel.",
+    );
+    return null;
+  }
+
+  try {
+    const mod = customInstallerLoader
+      ? await customInstallerLoader()
+      : await import("@ffmpeg-installer/ffmpeg");
+    const candidate = mod?.default?.path || mod?.path || "";
+    if (candidate && isUsableBinaryFile(candidate)) {
+      cachedResult = { path: candidate, source: "@ffmpeg-installer/ffmpeg" };
+      lastError = null;
+      return cachedResult;
+    }
+    throw new Error(candidate ? `Binary FFmpeg tidak valid/executable: ${candidate}` : "Path FFmpeg kosong.");
+  } catch (err) {
+    lastError = new NativeDependencyError(
+      "ffmpeg",
+      `Dependency FFmpeg tidak tersedia di ${process.platform}/${process.arch}: ${err?.message || err}`,
+      err,
+    );
+    return null;
+  }
+}
+
+/** Lazily resolve FFmpeg path string or null if unavailable. */
+export async function resolveFfmpegPath() {
+  const info = await resolveFfmpegInfo();
+  return info ? info.path : null;
+}
+
+/** Lazily resolve FFmpeg path or throw a clear NativeDependencyError. */
+export async function requireFfmpegPath() {
+  const info = await resolveFfmpegInfo();
+  if (info?.path) return info.path;
+  throw (
+    lastError ||
+    new NativeDependencyError(
+      "ffmpeg",
+      `FFmpeg tidak tersedia di ${process.platform}/${process.arch}. Set CUYARA_FFMPEG_PATH ke binary kompatibel.`,
+    )
+  );
+}
+
+/** Lazily configure a fluent-ffmpeg instance with the resolved binary path. */
+export async function configureFluentFfmpeg(ffmpegInstance) {
+  const binPath = await requireFfmpegPath();
+  if (ffmpegInstance && typeof ffmpegInstance.setFfmpegPath === "function") {
+    ffmpegInstance.setFfmpegPath(binPath);
+  }
+  return binPath;
+}
+
+/** Check availability without throwing. */
+export async function isFfmpegAvailable() {
+  return Boolean(await resolveFfmpegPath());
+}
+
+/** Non-throwing diagnostic snapshot for runtime checks. */
+export function getFfmpegDiagnostics() {
+  return {
+    dependency: "ffmpeg",
+    resolved: Boolean(cachedResult),
+    source: cachedResult?.source || null,
+    overrideConfigured: Boolean(String(process.env.CUYARA_FFMPEG_PATH || "").trim()),
+    disabledByEnv: isDisabledByEnv(),
+    available: cachedResult ? true : lastError ? false : null,
+    error: lastError ? lastError.message : null,
+  };
+}

@@ -1,0 +1,203 @@
+name: CUYARA Pro — Build Node.js 22 Android ARM64 (libnode.so)
+
+# Phase 2B workflow (manual via workflow_dispatch or narrowly scoped pushes).
+on:
+  push:
+    branches: [main]
+    paths:
+      - "android-setup/native/build-libnode-arm64.sh"
+      - ".github/workflows/build-node-android-arm64.yml"
+  workflow_dispatch:
+    inputs:
+      node_version:
+        description: "Node.js 22 LTS version"
+        required: false
+        type: string
+        default: "22.22.0"
+      ndk_version:
+        description: "Pinned Android NDK version (r27c = 27.2.12479018)"
+        required: false
+        type: string
+        default: "27.2.12479018"
+      api_level:
+        description: "Android NDK API level (minSdk)"
+        required: false
+        type: string
+        default: "26"
+      use_ccache:
+        description: "Aktifkan cache kompilasi ccache untuk mempercepat rebuild"
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-node-arm64-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-libnode-arm64:
+    name: Build libnode.so (arm64-v8a)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Static pre-flight & runner resource inspection
+        run: |
+          bash -n android-setup/native/build-libnode-arm64.sh
+          df -h
+          free -h
+          nproc
+
+      - name: Install host build dependencies (including ccache)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential python3 curl xz-utils ninja-build cmake ca-certificates pkg-config ccache
+
+      - name: Setup Java 17 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "17"
+
+      - name: Setup Android SDK (command-line tools + platform-tools)
+        uses: android-actions/setup-android@v3
+        with:
+          # "tools" is a retired SDK Manager package and causes setup-android to fail.
+          packages: "platform-tools"
+
+      - name: Cache pinned Android NDK & CMake 3.22.1
+        id: cache-ndk
+        env:
+          NDK_VERSION: ${{ inputs.ndk_version || '27.2.12479018' }}
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ env.ANDROID_HOME }}/ndk/${{ inputs.ndk_version || '27.2.12479018' }}
+            ${{ env.ANDROID_HOME }}/cmake/3.22.1
+          key: android-ndk-${{ runner.os }}-${{ inputs.ndk_version || '27.2.12479018' }}-cmake-3.22.1
+
+      - name: Install pinned NDK & CMake 3.22.1 (if not cached)
+        env:
+          NDK_VERSION: ${{ inputs.ndk_version || '27.2.12479018' }}
+        run: |
+          if [ ! -d "${ANDROID_HOME}/ndk/${NDK_VERSION}/toolchains/llvm/prebuilt/linux-x86_64" ] || [ ! -x "${ANDROID_HOME}/cmake/3.22.1/bin/cmake" ]; then
+            yes | sdkmanager --licenses >/dev/null || true
+            sdkmanager "ndk;${NDK_VERSION}" "cmake;3.22.1"
+          else
+            echo "Menggunakan NDK ${NDK_VERSION} dan CMake 3.22.1 dari cache."
+          fi
+          echo "ANDROID_NDK_HOME=${ANDROID_HOME}/ndk/${NDK_VERSION}" >> "$GITHUB_ENV"
+          echo "CMAKE_BIN=${ANDROID_HOME}/cmake/3.22.1/bin/cmake" >> "$GITHUB_ENV"
+          ls -la "${ANDROID_HOME}/ndk/${NDK_VERSION}"
+
+      - name: Cache Node.js source tarball
+        uses: actions/cache@v4
+        with:
+          path: /tmp/cuyara-node-build/node-v${{ inputs.node_version || '22.22.0' }}.tar.xz
+          key: node-src-${{ inputs.node_version || '22.22.0' }}
+
+      - name: Cache ccache objects
+        if: ${{ inputs.use_ccache != false }}
+        uses: actions/cache@v4
+        with:
+          path: /tmp/cuyara-ccache
+          key: ccache-node-${{ inputs.node_version || '22.22.0' }}-ndk-${{ inputs.ndk_version || '27.2.12479018' }}-api-${{ inputs.api_level || '26' }}-${{ hashFiles('android-setup/native/build-libnode-arm64.sh') }}
+          restore-keys: |
+            ccache-node-${{ inputs.node_version || '22.22.0' }}-ndk-${{ inputs.ndk_version || '27.2.12479018' }}-api-${{ inputs.api_level || '26' }}-
+            ccache-node-${{ inputs.node_version || '22.22.0' }}-
+
+      - name: Run verified Node.js 22 Android ARM64 build
+        env:
+          NODE_VERSION: ${{ inputs.node_version || '22.22.0' }}
+          NDK_API: ${{ inputs.api_level || '26' }}
+          WORK_DIR: /tmp/cuyara-node-build
+          OUT_DIR: android-setup/native/prebuilt/arm64-v8a
+          USE_CCACHE: ${{ inputs.use_ccache == false && '0' || '1' }}
+          CCACHE_DIR: /tmp/cuyara-ccache
+          CCACHE_MAXSIZE: 4G
+        run: |
+          if [ "$USE_CCACHE" = "1" ]; then
+            mkdir -p "$CCACHE_DIR"
+            ccache -z || true
+          fi
+          chmod +x android-setup/native/build-libnode-arm64.sh
+          bash android-setup/native/build-libnode-arm64.sh
+
+      - name: Report ccache statistics
+        if: always()
+        env:
+          CCACHE_DIR: /tmp/cuyara-ccache
+        run: |
+          if command -v ccache >/dev/null 2>&1 && [ -d "$CCACHE_DIR" ]; then
+            ccache -s || true
+          fi
+
+      - name: Upload build graph diagnostics on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cuyara-libnode-failure-diagnostics
+          path: |
+            /tmp/cuyara-node-build/node-v*/config.gypi
+            /tmp/cuyara-node-build/node-v*/out/Makefile
+            /tmp/cuyara-node-build/node-v*/out/**/v8_base_without_compiler*.mk
+            /tmp/cuyara-node-build/node-v*/out/**/zlib*.mk
+          retention-days: 7
+          if-no-files-found: ignore
+
+      - name: Extra ELF, 16 KB alignment, NEEDED & JNI linkage validation
+        run: |
+          SO="android-setup/native/prebuilt/arm64-v8a/libnode.so"
+          READELF="${ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
+          NM="${ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm"
+          test -s "$SO"
+          file "$SO"
+          "$READELF" -h "$SO" | head -n 20
+          echo "=== PT_LOAD Alignment (wide ELF output) ==="
+          "$READELF" -lW "$SO" | awk '$1 == "LOAD" { print "PT_LOAD alignment=" $NF; count++ } END { if (count == 0) exit 1 }' | tee /tmp/libnode-load-alignments.txt
+          while read -r label align; do
+            value="${align#*=}"
+            [[ "$value" =~ ^0x[0-9a-fA-F]+$ ]] || { echo "::error::Invalid PT_LOAD alignment: $value"; exit 1; }
+            (( value >= 0x4000 )) || { echo "::error::PT_LOAD alignment below 16 KB: $value"; exit 1; }
+          done < /tmp/libnode-load-alignments.txt
+          echo "=== NEEDED ==="
+          "$READELF" -d "$SO" | grep NEEDED || true
+          echo "=== node::Start symbols ==="
+          "$NM" -D "$SO" | grep -E "node.*Start" | head -n 10 || true
+          echo "=== Test JNI bridge CMake configure & compile ==="
+          "${CMAKE_BIN}" \
+            -S android-setup/native \
+            -B /tmp/cuyara-jni-build \
+            -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE="${ANDROID_NDK_HOME}/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a \
+            -DANDROID_PLATFORM=android-${{ inputs.api_level || '26' }}
+          "${CMAKE_BIN}" --build /tmp/cuyara-jni-build
+          BRIDGE="/tmp/cuyara-jni-build/libcuyara_node_bridge.so"
+          test -s "$BRIDGE"
+          "$READELF" -h "$BRIDGE" | grep -q "AArch64" || { echo "::error::JNI bridge is not AArch64"; exit 1; }
+          "$READELF" -lW "$BRIDGE" | awk '$1 == "LOAD" { print $NF; count++ } END { if (count == 0) exit 1 }' > /tmp/bridge-load-alignments.txt
+          while read -r align; do
+            [[ "$align" =~ ^0x[0-9a-fA-F]+$ ]] || { echo "::error::Invalid JNI PT_LOAD alignment: $align"; exit 1; }
+            (( align >= 0x4000 )) || { echo "::error::JNI PT_LOAD alignment below 16 KB: $align"; exit 1; }
+          done < /tmp/bridge-load-alignments.txt
+          cp "$BRIDGE" android-setup/native/prebuilt/arm64-v8a/libcuyara_node_bridge.so
+          sha256sum android-setup/native/prebuilt/arm64-v8a/libcuyara_node_bridge.so > android-setup/native/prebuilt/arm64-v8a/libcuyara_node_bridge.so.sha256
+          sha256sum -c android-setup/native/prebuilt/arm64-v8a/libnode.so.sha256
+          sha256sum -c android-setup/native/prebuilt/arm64-v8a/libcuyara_node_bridge.so.sha256
+
+      - name: Upload libnode.so + JNI bridge artifacts & build report
+        uses: actions/upload-artifact@v4
+        with:
+          name: cuyara-libnode-android-arm64
+          path: |
+            android-setup/native/prebuilt/arm64-v8a/**
+          retention-days: 30
+          if-no-files-found: error

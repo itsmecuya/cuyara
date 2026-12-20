@@ -1,0 +1,94 @@
+import fs from "fs";
+import path from "path";
+
+const root = process.cwd();
+const checks = [];
+
+function addCheck(name, ok, detail, level = "ERROR") {
+  checks.push({ name, ok, detail, level });
+}
+
+const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
+addCheck("Node.js >= 22", Number(process.versions.node.split(".")[0]) >= 22, `Current: v${process.versions.node}`);
+addCheck("Chart bundle built", fs.existsSync(path.join(root, "public/vendor/activity-chart.js")), "public/vendor/activity-chart.js");
+addCheck("PWA manifest", fs.existsSync(path.join(root, "public/manifest.json")), "public/manifest.json");
+addCheck("Service worker", fs.existsSync(path.join(root, "public/sw.js")), "public/sw.js");
+addCheck("Capacitor config", fs.existsSync(path.join(root, "capacitor.config.json")), "capacitor.config.json");
+addCheck("Server entry", fs.existsSync(path.join(root, "server.js")), "server.js");
+addCheck("Bot runtime", fs.existsSync(path.join(root, "bot-runtime.js")), "bot-runtime.js");
+
+const nativeDeps = [
+  { name: "sharp", abiRisk: "high", reason: "Requires libvips/arm64-v8a prebuild or pure-JS fallback" },
+  { name: "@napi-rs/canvas", abiRisk: "high", reason: "Requires Android NDK arm64-v8a Skia binary" },
+  { name: "@roamhq/wrtc", abiRisk: "high", reason: "WebRTC native addon unsupported on stock nodejs-mobile" },
+  { name: "ffmpeg-static", abiRisk: "high", reason: "Linux x64 binary bundled; needs Android ffmpeg-kit/arm64 binary" },
+  { name: "@ffmpeg-installer/ffmpeg", abiRisk: "high", reason: "Linux binary bundled; needs Android ffmpeg-kit/arm64 binary" },
+];
+const presentNative = nativeDeps.filter((d) => pkg.dependencies?.[d.name]);
+addCheck(
+  "Native dependency audit",
+  true,
+  presentNative.length
+    ? `${presentNative.length} native modules need arm64-v8a build or fallback: ${presentNative.map((d) => d.name).join(", ")}`
+    : "No heavy native modules detected",
+  "WARN",
+);
+
+const hasGradleProject = fs.existsSync(path.join(root, "android/app/build.gradle"));
+addCheck(
+  "Android Gradle project",
+  hasGradleProject,
+  hasGradleProject ? "android/app/build.gradle present (com.cuyara.pro)" : "android/app/build.gradle missing",
+);
+
+const hasEmbeddedLibNode =
+  fs.existsSync(path.join(root, "android/app/src/main/cpp/prebuilt/arm64-v8a/libnode.so")) ||
+  fs.existsSync(path.join(root, "android/app/src/main/jniLibs/arm64-v8a/libnode.so"));
+addCheck(
+  "Embedded Android Node.js runtime",
+  hasEmbeddedLibNode,
+  hasEmbeddedLibNode
+    ? "arm64-v8a libnode.so present"
+    : "NOT BUILT YET — run .github/workflows/build-node-android-arm64.yml with NDK r27c to build real arm64-v8a libnode.so.",
+  "WARN",
+);
+
+const wfPath = path.join(root, ".github/workflows/android-apk.yml");
+if (fs.existsSync(wfPath)) {
+  const wf = fs.readFileSync(wfPath, "utf8");
+  const isManualOnly = wf.includes("workflow_dispatch") && !/^\s*(push|pull_request|schedule):/m.test(wf);
+  addCheck("Manual-only GitHub workflow", isManualOnly, ".github/workflows/android-apk.yml");
+}
+
+const nativeWfPath = path.join(root, ".github/workflows/build-node-android-arm64.yml");
+addCheck(
+  "Native Node.js ARM64 workflow",
+  fs.existsSync(nativeWfPath),
+  fs.existsSync(nativeWfPath)
+    ? ".github/workflows/build-node-android-arm64.yml present"
+    : "Missing Phase 2B native build workflow",
+  "WARN",
+);
+
+const strictNative = process.argv.includes("--strict-native");
+let failed = 0;
+let warnings = 0;
+for (const c of checks) {
+  let badge = "PASS";
+  if (!c.ok) {
+    if (c.level === "WARN" && !strictNative) {
+      badge = "WARN";
+      warnings++;
+    } else {
+      badge = "FAIL";
+      failed++;
+    }
+  } else if (c.level === "WARN") {
+    badge = "WARN";
+    warnings++;
+  }
+  console.log(`[${badge}] ${c.name} — ${c.detail}`);
+}
+if (failed > 0) process.exit(1);
+console.log(`\nAndroid compatibility check complete (${checks.length} checks, ${warnings} warnings, 0 failures).`);
+

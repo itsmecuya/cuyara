@@ -1,0 +1,6 @@
+{
+  "name": "CUYARA Core Studio",
+  "description": "CUYARA Automation - WhatsApp Multi-Device Bot & Web Control Studio dengan sistem plugin modular",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

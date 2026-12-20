@@ -1,0 +1,357 @@
+name: CUYARA Pro — Android Release Build
+
+# Workflow manual via workflow_dispatch (Actions -> Run workflow).
+# Uses the committed android/ Gradle project (com.cuyara.pro) with pinned Gradle 8.10.2 & AGP 8.7.3.
+on:
+  workflow_dispatch:
+    inputs:
+      build_type:
+        description: "Jenis build (debug atau release)"
+        required: true
+        type: choice
+        default: debug
+        options:
+          - debug
+          - release
+      version_name:
+        description: "Version Name"
+        required: false
+        type: string
+        default: "1.0.0"
+      version_code:
+        description: "Version Code (integer)"
+        required: false
+        type: string
+        default: "1"
+      include_bot_bundle:
+        description: "Sertakan bundle runtime Node.js ke assets (tanpa binary Linux x64)"
+        required: false
+        type: boolean
+        default: true
+      require_native_libnode:
+        description: "Gagal jika libnode.so (arm64-v8a) tidak tersedia"
+        required: false
+        type: boolean
+        default: true
+      libnode_run_id:
+        description: "Opsional: Run ID dari workflow build-node-android-arm64.yml untuk mengunduh artifact libnode.so"
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: android-apk-${{ github.ref }}-${{ inputs.build_type }}
+  cancel-in-progress: true
+
+jobs:
+  build-android:
+    name: Build CUYARA Pro (${{ inputs.build_type }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install dependencies (for verification)
+        run: npm ci --omit=dev
+
+      - name: Syntax, test & Android compatibility audit
+        run: |
+          node --check server.js
+          node --check bot-runtime.js
+          node --check index.js
+          node --check config.js
+          node --check src/connection.js
+          node --check src/handler.js
+          node --check src/lib/system/auto-follow.js
+          node --check src/lib/core/roles.js
+          node --check src/lib/core/prefix.js
+          node --check src/lib/core/media.js
+          node --check src/lib/core/rank-canvas.js
+          node --check src/lib/core/serialize.js
+          node --check src/lib/core/asset-manager.js
+          node --check src/lib/core/brat-emoji.js
+          node --check src/lib/system/notify-manager.js
+          node --check src/lib/system/app-updater.js
+          node --check public/app.js
+          node --test --test-force-exit \
+            tests/cuyara-pro.test.mjs \
+            tests/cuyara-pro-identity.test.mjs \
+            tests/cuyara-phase1-runtime.test.mjs \
+            tests/cuyara-phase1-5-security.test.mjs \
+            tests/cuyara-phase1-5-manifest.test.mjs \
+            tests/cuyara-phase2a-android-compat.test.mjs \
+            tests/cuyara-phase2b-4-android-source.test.mjs \
+            tests/cuyara-final-validation.test.mjs
+          node scripts/check-android-compat.mjs
+          node scripts/audit-release-readiness.mjs
+
+      - name: Setup Java 17 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "17"
+
+      - name: Setup Android SDK & pinned NDK r27c
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platforms;android-35 build-tools;35.0.0 platform-tools"
+
+      - name: Setup pinned Gradle 8.10.2
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.10.2"
+
+      - name: Optional — Download libnode.so artifact from Phase 2B run
+        if: ${{ inputs.libnode_run_id != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.libnode_run_id }}
+        run: |
+          mkdir -p android/app/src/main/cpp/prebuilt/arm64-v8a
+          gh run download "$RUN_ID" \
+            -n cuyara-libnode-android-arm64 \
+            -D android/app/src/main/cpp/prebuilt/arm64-v8a
+          test -s android/app/src/main/cpp/prebuilt/arm64-v8a/libnode.so
+          test -s android/app/src/main/cpp/prebuilt/arm64-v8a/libnode.so.sha256
+          test -s android/app/src/main/cpp/prebuilt/arm64-v8a/libcuyara_node_bridge.so
+          test -s android/app/src/main/cpp/prebuilt/arm64-v8a/libcuyara_node_bridge.so.sha256
+          (cd android/app/src/main/cpp/prebuilt/arm64-v8a && sha256sum -c libnode.so.sha256 && sha256sum -c libcuyara_node_bridge.so.sha256)
+
+      - name: Cache pinned Android NDK & CMake 3.22.1
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ env.ANDROID_HOME }}/ndk/27.2.12479018
+            ${{ env.ANDROID_HOME }}/cmake/3.22.1
+          key: android-ndk-${{ runner.os }}-27.2.12479018-cmake-3.22.1
+
+      - name: Copy prebuilt libnode.so from android-setup if present
+        run: |
+          SRC="android-setup/native/prebuilt/arm64-v8a"
+          DST="android/app/src/main/cpp/prebuilt/arm64-v8a"
+          if [ -s "$SRC/libnode.so" ] && [ ! -s "$DST/libnode.so" ]; then
+            mkdir -p "$DST"
+            cp -r "$SRC"/* "$DST/"
+          fi
+          if [ -s "$DST/libc++_shared.so" ]; then
+            mkdir -p android/app/src/main/jniLibs/arm64-v8a
+            cp -f "$DST/libc++_shared.so" android/app/src/main/jniLibs/arm64-v8a/libc++_shared.so
+          fi
+          # Never continue with a shell-only APK: the native runtime is mandatory.
+          test -s "$DST/libnode.so" || { echo "::error::Real libnode.so (arm64-v8a) is required. Supply libnode_run_id from a successful Phase 2B workflow run."; exit 1; }
+          test -s "$DST/libnode.so.sha256" || { echo "::error::libnode.so checksum file is missing."; exit 1; }
+          test -s "$DST/libcuyara_node_bridge.so" || { echo "::error::Real JNI bridge artifact is missing."; exit 1; }
+          test -s "$DST/libcuyara_node_bridge.so.sha256" || { echo "::error::JNI bridge checksum file is missing."; exit 1; }
+          (cd "$DST" && sha256sum -c libnode.so.sha256 && sha256sum -c libcuyara_node_bridge.so.sha256)
+          if [ ! -d "${ANDROID_HOME}/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64" ] || [ ! -x "${ANDROID_HOME}/cmake/3.22.1/bin/cmake" ]; then
+            echo "Verified real ARM64 Node.js runtime and JNI bridge — installing pinned NDK r27c & CMake 3.22.1"
+            yes | sdkmanager --licenses >/dev/null || true
+            sdkmanager "ndk;27.2.12479018" "cmake;3.22.1"
+          else
+            echo "Verified real ARM64 Node.js runtime and JNI bridge — using cached NDK r27c & CMake 3.22.1"
+          fi
+
+      - name: Sync Android native C++ & AMOLED Purple resources
+        run: |
+          mkdir -p android/app/src/main/cpp
+          cp android-setup/native/CMakeLists.txt android/app/src/main/cpp/CMakeLists.txt
+          cp android-setup/native/cuyara_node_bridge.cpp android/app/src/main/cpp/cuyara_node_bridge.cpp
+          if [ -d "android-setup/res" ]; then
+            cp -r android-setup/res/* android/app/src/main/res/
+          fi
+
+      - name: Bundle bot runtime files & pure-JS node_modules into Android assets (excluding Linux x64 binaries)
+        if: ${{ inputs.include_bot_bundle }}
+        run: |
+          DEST="android/app/src/main/assets/cuyara-bot"
+          rm -rf "$DEST"
+          mkdir -p "$DEST"
+          cp -r package.json package-lock.json server.js bot-runtime.js index.js config.js src plugins public "$DEST/"
+          # Install pure-JS production dependencies cleanly inside the bundle without running host native build scripts
+          (cd "$DEST" && npm ci --omit=dev --ignore-scripts --no-audit --no-fund)
+          rm -f "$DEST/package-lock.json"
+          # Remove desktop/Linux x64 native addon packages (loaders degrade gracefully on Android)
+          rm -rf \
+            "$DEST/node_modules/sharp" \
+            "$DEST/node_modules/@img" \
+            "$DEST/node_modules/@napi-rs/canvas" \
+            "$DEST/node_modules/@napi-rs/canvas-"* \
+            "$DEST/node_modules/@ffmpeg-installer" \
+            "$DEST/node_modules/ffmpeg-static" \
+            "$DEST/node_modules/@roamhq/wrtc" \
+            "$DEST/node_modules/@roamhq/wrtc-"*
+          # Strip any stray desktop native binaries from bundled assets
+          find "$DEST" -type f \( -name "*.node" -o -name "*.dll" -o -name "*.dylib" -o -name "*.exe" \) -delete
+          # Verify no Linux x86-64 ELF binary leaked into assets
+          if find "$DEST" -type f -exec file {} + 2>/dev/null | grep -q "ELF.*x86-64"; then
+            echo "::error::Binary Linux x86-64 terdeteksi di asset Android!"
+            exit 1
+          fi
+
+      - name: Validate required signing secrets for Release
+        if: ${{ inputs.build_type == 'release' }}
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          MISSING=0
+          [ -z "$KEYSTORE_BASE64" ] && echo "::error::Secret ANDROID_KEYSTORE_BASE64 belum diset." && MISSING=1
+          [ -z "$KEYSTORE_PASSWORD" ] && echo "::error::Secret ANDROID_KEYSTORE_PASSWORD belum diset." && MISSING=1
+          [ -z "$KEY_ALIAS" ] && echo "::error::Secret ANDROID_KEY_ALIAS belum diset." && MISSING=1
+          [ -z "$KEY_PASSWORD" ] && echo "::error::Secret ANDROID_KEY_PASSWORD belum diset." && MISSING=1
+          if [ "$MISSING" -ne 0 ]; then
+            echo "::error::Release build dibatalkan karena signing secret belum lengkap. Tidak pernah membuat keystore pengganti otomatis."
+            exit 1
+          fi
+          if [ "$KEY_ALIAS" != "cuyara-pro-release" ]; then
+            echo "::error::ANDROID_KEY_ALIAS tidak cocok dengan identitas rilis resmi (cuyara-pro-release)."
+            exit 1
+          fi
+
+      - name: Build Debug APK
+        if: ${{ inputs.build_type == 'debug' }}
+        working-directory: android
+        run: |
+          gradle assembleDebug --no-daemon \
+            -Pcuyara.versionName="${{ inputs.version_name || '1.0.0' }}" \
+            -Pcuyara.versionCode="${{ inputs.version_code || '1' }}" \
+            -Pcuyara.requireNative=true
+
+      - name: Build Signed Release APK & AAB
+        if: ${{ inputs.build_type == 'release' }}
+        working-directory: android
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          echo "$KEYSTORE_BASE64" | base64 -d > app/release.keystore
+          trap 'rm -f app/release.keystore' EXIT
+          gradle assembleRelease bundleRelease --no-daemon \
+            -Pcuyara.versionName="${{ inputs.version_name || '1.0.0' }}" \
+            -Pcuyara.versionCode="${{ inputs.version_code || '1' }}" \
+            -Pcuyara.requireNative=true \
+            -Pandroid.injected.signing.store.file="$(pwd)/app/release.keystore" \
+            -Pandroid.injected.signing.store.password="$KEYSTORE_PASSWORD" \
+            -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
+            -Pandroid.injected.signing.key.password="$KEY_PASSWORD"
+
+      - name: Validate APK/AAB outputs, package ID, ELF architecture, 16 KB alignment & signature
+        id: validate_out
+        run: |
+          APK_PATH=$(find android/app/build/outputs/apk -type f -name "*.apk" | head -n 1)
+          AAB_PATH=$(find android/app/build/outputs/bundle -type f -name "*.aab" | head -n 1 || true)
+          if [ -z "$APK_PATH" ] || [ ! -s "$APK_PATH" ]; then
+            echo "::error::File APK tidak ditemukan atau kosong (0 byte) setelah build Gradle."
+            exit 1
+          fi
+          echo "apk_path=$APK_PATH" >> "$GITHUB_OUTPUT"
+          echo "aab_path=$AAB_PATH" >> "$GITHUB_OUTPUT"
+          ls -lh "$APK_PATH"
+          sha256sum "$APK_PATH" > "${APK_PATH}.sha256"
+          cat "${APK_PATH}.sha256"
+          [ -n "$AAB_PATH" ] && ls -lh "$AAB_PATH" && sha256sum "$AAB_PATH" > "${AAB_PATH}.sha256" && cat "${AAB_PATH}.sha256"
+
+          echo "=== Inspecting native libraries inside APK ==="
+          SO_LIST=$(unzip -l "$APK_PATH" | awk '/\.so$/{print $4}' || true)
+          if [ -z "$SO_LIST" ]; then
+            echo "WARN: Tidak ada file .so native terbundel di dalam APK (shell build)."
+          else
+            echo "$SO_LIST"
+            mkdir -p /tmp/apk_so_check
+            unzip -o "$APK_PATH" "*.so" -d /tmp/apk_so_check >/dev/null
+            READELF_BIN=$(find "$ANDROID_HOME/ndk" -name llvm-readelf 2>/dev/null | head -n 1 || command -v readelf || true)
+            for so in $(find /tmp/apk_so_check -name "*.so"); do
+              echo "--- Checking $so ---"
+              file "$so"
+              if file "$so" | grep -q "x86-64"; then
+                echo "::error::Binary x86-64 tidak boleh ada di dalam APK Android: $so"
+                exit 1
+              fi
+              if [ -n "$READELF_BIN" ]; then
+                "$READELF_BIN" -lW "$so" | awk '$1 == "LOAD" { print $NF; count++ } END { if (count == 0) exit 1 }' > /tmp/so-load-alignments.txt
+                while read -r align; do
+                  [[ "$align" =~ ^0x[0-9a-fA-F]+$ ]] || { echo "::error::Invalid PT_LOAD alignment in $so: $align"; exit 1; }
+                  (( align >= 0x4000 )) || { echo "::error::PT_LOAD alignment below 16 KB in $so: $align"; exit 1; }
+                done < /tmp/so-load-alignments.txt
+              fi
+            done
+          fi
+
+          BUILD_TOOLS_DIR=$(ls -d "$ANDROID_HOME"/build-tools/* 2>/dev/null | sort -V | tail -n 1 || true)
+          if [ -n "$BUILD_TOOLS_DIR" ] && [ -x "$BUILD_TOOLS_DIR/aapt2" ]; then
+            BADGING=$("$BUILD_TOOLS_DIR/aapt2" dump badging "$APK_PATH" | head -n 10)
+            echo "$BADGING"
+            echo "$BADGING" | grep -q "name='com.cuyara.pro'" || { echo "::error::applicationId bukan com.cuyara.pro"; exit 1; }
+            echo "$BADGING" | grep -q "versionCode='${{ inputs.version_code || '1' }}'" || { echo "::error::versionCode tidak sesuai"; exit 1; }
+            echo "$BADGING" | grep -q "versionName='${{ inputs.version_name || '1.0.0' }}'" || { echo "::error::versionName tidak sesuai"; exit 1; }
+          fi
+
+          if [ "${{ inputs.build_type }}" = "release" ]; then
+            if [ -z "$AAB_PATH" ] || [ ! -s "$AAB_PATH" ]; then
+              echo "::error::File AAB release tidak ditemukan atau kosong (0 byte)."
+              exit 1
+            fi
+            if [ -n "$BUILD_TOOLS_DIR" ] && [ -x "$BUILD_TOOLS_DIR/apksigner" ]; then
+              CERT_OUT=$("$BUILD_TOOLS_DIR/apksigner" verify --print-certs "$APK_PATH")
+              echo "$CERT_OUT"
+              EXPECTED_FP="5c0c38affb5c10fcbf6ea3b978506c1c7c838c5dde7f2ac7c29320c6026b4bbb"
+              ACTUAL_FP=$(echo "$CERT_OUT" | grep -i "SHA-256 digest:" | head -n 1 | sed -E 's/.*SHA-256 digest:[[:space:]]*//i' | tr -d ' :[:space:]' | tr '[:upper:]' '[:lower:]')
+              if [ -z "$ACTUAL_FP" ] || [ "$ACTUAL_FP" != "$EXPECTED_FP" ]; then
+                echo "::error::SHA-256 fingerprint sertifikat APK tidak cocok dengan identitas rilis resmi CUYARA Pro!"
+                exit 1
+              fi
+              echo "Certificate SHA-256 fingerprint verified: MATCH"
+            else
+              echo "::error::apksigner tidak tersedia untuk memverifikasi signature release."
+              exit 1
+            fi
+          fi
+
+          # Write build report
+          {
+            echo "# CUYARA Pro Android Build Report"
+            echo "- Variant: ${{ inputs.build_type }}"
+            echo "- Package: com.cuyara.pro"
+            echo "- Version: ${{ inputs.version_name || '1.0.0' }} (${{ inputs.version_code || '1' }})"
+            echo "- APK SHA-256: $(cat "${APK_PATH}.sha256")"
+            echo "- Native .so count: $(echo "$SO_LIST" | grep -c '\.so$' || true)"
+            echo "- Note: Release signing requires all 4 owner GitHub Secrets. Device QA remains separate."
+          } > "${APK_PATH}.report.md"
+
+      - name: Upload APK, SHA-256 & build report
+        uses: actions/upload-artifact@v4
+        with:
+          name: cuyara-pro-${{ inputs.build_type }}-apk-v${{ inputs.version_name || '1.0.0' }}
+          path: |
+            ${{ steps.validate_out.outputs.apk_path }}
+            ${{ steps.validate_out.outputs.apk_path }}.sha256
+            ${{ steps.validate_out.outputs.apk_path }}.report.md
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Upload AAB & SHA-256 artifact (Release)
+        if: ${{ inputs.build_type == 'release' && steps.validate_out.outputs.aab_path != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: cuyara-pro-release-aab-v${{ inputs.version_name || '1.0.0' }}
+          path: |
+            ${{ steps.validate_out.outputs.aab_path }}
+            ${{ steps.validate_out.outputs.aab_path }}.sha256
+          retention-days: 14
+          if-no-files-found: error
