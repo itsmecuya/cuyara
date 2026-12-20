@@ -115,19 +115,22 @@ export function listPluginPresets() {
 export function applyPluginPreset(presetId, pluginsList, toggleFn) {
   const preset = PLUGIN_PRESETS[presetId];
   if (!preset) return { ok: false, error: "Preset tidak ditemukan." };
-  const allowed = preset.categories ? new Set(preset.categories) : null;
-  const excluded = new Set(preset.excludeNames || []);
+  // Presets are now informational only: they must never hide or disable
+  // plugins. All categories remain available regardless of the selected view.
   let enabled = 0;
-  let disabled = 0;
   for (const p of pluginsList || []) {
     const name = String(p.name || "").toLowerCase();
-    const cat = String(p.category || "").toLowerCase();
-    const shouldEnable = !excluded.has(name) && (!allowed || allowed.has(cat));
-    if (Boolean(p.isEnabled) !== shouldEnable) {
-      toggleFn(name, shouldEnable);
+    if (name) {
+      if (typeof toggleFn === "function") toggleFn(name, true);
+      enabled++;
     }
-    if (shouldEnable) enabled += 1;
-    else disabled += 1;
   }
-  return { ok: true, preset: preset.id, name: preset.name, enabled, disabled };
+  return {
+    ok: true,
+    preset: preset.id,
+    name: preset.name,
+    enabled,
+    disabled: 0,
+    note: "Semua plugin tetap aktif; preset hanya mengubah fokus tampilan, bukan ketersediaan command.",
+  };
 }
