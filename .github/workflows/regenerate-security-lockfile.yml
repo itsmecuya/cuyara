@@ -20,13 +20,12 @@ on:
       - src/lib/data/store-backup.js
       - src/lib/core/socket.js
       - plugins/tools/getweb.js
-      - tests/transitive-dependency-compat.test.mjs
 
 permissions:
   contents: write
 
 concurrency:
-  group: security-lockfile-v2-${{ github.ref }}
+  group: security-lockfile-v3-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -70,9 +69,8 @@ jobs:
           git commit -m "[security-lockfile] regenerate lockfile for patched archive dependencies"
           git push origin "HEAD:${GITHUB_REF_NAME}"
 
-
       - name: Run full project tests (bounded)
-        run: timeout --signal=TERM --kill-after=30s 12m npm test
+        run: timeout --verbose --signal=TERM --kill-after=30s 12m npm test
 
       - name: Run project syntax checks
         if: always()
@@ -96,4 +94,3 @@ jobs:
           name: cuyara-security-dependency-audit
           path: npm-audit-after.json
           retention-days: 14
-
