@@ -24,7 +24,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: plugin-runtime-regression-${{ github.ref }}
+  group: plugin-runtime-regression-${{ github.run_id }}
   cancel-in-progress: false
 
 jobs:
@@ -52,4 +52,4 @@ jobs:
           node --check src/lib/system/plugin-health.js
 
       - name: Full regression suite
-        run: npm test
+        run: node --test --test-force-exit tests/*.test.mjs
