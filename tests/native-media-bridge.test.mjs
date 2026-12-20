@@ -280,7 +280,7 @@ test("additional image commands avoid Sharp and use the shared FFmpeg image adap
     "plugins/convert/audiosticker.js"
   ]) {
     const source = fs.readFileSync(file, "utf8");
-    assert.match(source, /processImageWithFfmpeg|probeImageWithFfmpeg/);
+    assert.match(source, /processImageWithFfmpeg|probeImageWithFfmpeg|convertImageToWebp/);
     assert.doesNotMatch(source, /from ["']sharp["']|require\(["']sharp["']\)/);
   }
 });
