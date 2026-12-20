@@ -20,6 +20,7 @@ on:
       - plugins/tools/stabilize.js
       - plugins/convert/audiosticker.js
       - plugins/audio/cut.js
+      - plugins/audio/**
       - plugins/tools/audiosticker2.js
       - plugins/tools/trim.js
       - plugins/convert/tovn.js
