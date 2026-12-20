@@ -6,7 +6,7 @@
 ✧ channel: https://whatsapp.com/channel/0029Vb9lh6PC6Zvq7Mq3H40d
 ————–· 「 YT : @ITSME-CUYA 」·–————
  */
-import sharp from "sharp";
+import { probeImageWithFfmpeg } from "../../src/lib/system/image-processor.js";
 
 const pluginConfig = {
   name: "cekmeta",
@@ -66,16 +66,10 @@ async function handler(m, { prefix }) {
 
     if (buf?.length && (target.isImage || target.isSticker || /^image\//i.test(mime))) {
       try {
-        const meta = await sharp(buf).metadata();
-        lines.push(`• Format Asli: *${String(meta.format || "-").toUpperCase()}*`);
+        const meta = await probeImageWithFfmpeg(buf);
+        lines.push(`• Format Asli: *${String(mime.split("/")[1] || "-").toUpperCase()}*`);
         lines.push(`• Resolusi: *${meta.width || "?"} × ${meta.height || "?"} px*`);
-        lines.push(`• Ruang Warna: *${meta.space || "-"}* (${meta.channels || "?"} ch)`);
-        lines.push(`• Alpha/Transparan: *${meta.hasAlpha ? "Ya" : "Tidak"}*`);
-        if (meta.density) lines.push(`• DPI: *${meta.density}*`);
-        if (meta.pages && meta.pages > 1) lines.push(`• Frame/Halaman: *${meta.pages}*`);
-        lines.push(`• Data EXIF: *${meta.exif ? `Ada (${meta.exif.length} byte)` : "Tidak ada"}*`);
-        lines.push(`• Profil ICC: *${meta.icc ? "Ada" : "Tidak ada"}*`);
-        lines.push(`• Data XMP: *${meta.xmp ? "Ada" : "Tidak ada"}*`);
+        lines.push(`• Decoder: *FFmpeg*`);
       } catch {}
     }
 
