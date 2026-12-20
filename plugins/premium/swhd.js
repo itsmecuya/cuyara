@@ -6,14 +6,10 @@
 ✧ channel: https://whatsapp.com/channel/0029Vb9lh6PC6Zvq7Mq3H40d
 ————–· 「 YT : @ITSME-CUYA 」·–————
  */
-import { execFile } from "child_process";
-import { promisify } from "util";
 import fs from "fs";
 import path from "path";
-import ffmpegInstaller from "@ffmpeg-installer/ffmpeg";
+import { runFfmpeg } from "../../src/lib/system/ffmpeg-loader.js";
 
-const execFileAsync = promisify(execFile);
-const FFMPEG_BIN = ffmpegInstaller?.path || "ffmpeg";
 
 const pluginConfig = {
   name: "swhd",
@@ -76,16 +72,16 @@ async function handler(m, { sock, text, command, prefix }) {
       fs.writeFileSync(inputPath, buffer);
 
       try {
-        await execFileAsync(FFMPEG_BIN, [
+        await runFfmpeg([
           "-y",
           "-i", inputPath,
           "-c", "copy",
           "-movflags", "+faststart",
           "-map_metadata", "-1",
           outputPath,
-        ]);
+        ], { timeoutMs: 180000 });
       } catch {
-        await execFileAsync(FFMPEG_BIN, [
+        await runFfmpeg([
           "-y",
           "-i", inputPath,
           "-vcodec", "libx264",
@@ -95,7 +91,7 @@ async function handler(m, { sock, text, command, prefix }) {
           "-movflags", "+faststart",
           "-map_metadata", "-1",
           outputPath,
-        ]);
+        ], { timeoutMs: 180000 });
       }
 
       // Hapus file input lebih awal untuk hemat ruang disk
