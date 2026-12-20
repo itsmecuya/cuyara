@@ -9,7 +9,7 @@ on:
       - "package.json"
       - "package-lock.json"
   push:
-    branches: [cuyara-pro-forensic-debug-3cf4d]
+    branches: [main, cuyara-pro-forensic-debug-3cf4d]
     paths:
       - "src/lib/core/serialize.js"
       - "tests/interactive-response.test.mjs"
