@@ -6,15 +6,11 @@
 ✧ channel: https://whatsapp.com/channel/0029Vb9lh6PC6Zvq7Mq3H40d
 ————–· 「 YT : @ITSME-CUYA 」·–————
  */
-import { execFile } from "child_process";
-import { promisify } from "util";
 import fs from "fs";
 import path from "path";
 import axios from "axios";
-import ffmpegInstaller from "@ffmpeg-installer/ffmpeg";
+import { runFfmpeg } from "../../src/lib/system/ffmpeg-loader.js";
 
-const execFileAsync = promisify(execFile);
-const FFMPEG_BIN = ffmpegInstaller?.path || "ffmpeg";
 
 const pluginConfig = {
   name: "swhdv2",
@@ -118,7 +114,7 @@ async function handler(m, { sock, text, command, prefix }) {
       outputPath = path.join(tmpDir, `elysia_swhdv2_out_${time}.mp4`);
 
       try {
-        await execFileAsync(FFMPEG_BIN, [
+        await runFfmpeg([
           "-y",
           "-i", inputPath,
           "-c", "copy",
