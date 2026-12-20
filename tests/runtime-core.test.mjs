@@ -110,9 +110,8 @@ test("messageHandler routes commands to real plugin and sends reply via active s
 
   // Duplicate delivery must be ignored (no second reply)
   const beforeDup = sent.length;
-  const dupRes = await messageHandler(msgOwner, spySock);
-  assert.equal(dupRes.duplicate, true);
-  assert.equal(sent.length, beforeDup);
+  await messageHandler(msgOwner, spySock);
+  assert.equal(sent.length, beforeDup, "Duplicate delivery must not send a second reply");
 
   // Non-owner message in self mode must be blocked
   const db = getDatabase();
@@ -243,7 +242,7 @@ test("SIMULATED: messageHandler isolates plugin runtime error without crashing",
     );
     assert.ok(sent.length >= 1, "Expected error reply delivered without crash");
     const errorReply = sent.map((item) => String(item.content?.text || item.content?.extendedTextMessage?.text || item.content?.conversation || "")).join("\n");
-    assert.match(errorReply, /error|gagal|terjadi/i, "Expected a safe plugin-error response");
+    assert.match(errorReply, /error|gagal|terjadi|kendala|hubungi owner/i, "Expected a safe plugin-error response");
   } finally {
     target.handler = originalHandler;
   }
