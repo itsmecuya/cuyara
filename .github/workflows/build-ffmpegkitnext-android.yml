@@ -67,9 +67,9 @@ jobs:
         working-directory: ffmpeg-kit-next
         run: |
           chmod +x nix-android.sh
-          # CUYARA uses FFmpeg's libwebp encoder for image/audio stickers.
-          # Build only ARM64 because the embedded Node runtime is arm64-v8a.
-          ./nix-android.sh -p android-r27d -- --arch=arm64-v8a --enable-lib-libwebp --enable-lib-lame --enable-lib-opus --enable-lib-android-media-codec
+          # Keep the upstream AAR's complete ABI matrix; the final CUYARA APK
+          # is filtered to arm64-v8a by Gradle. Include the codecs used by media plugins.
+          ./nix-android.sh -p android-r27d -- --enable-lib-libwebp --enable-lib-lame --enable-lib-opus --enable-lib-android-media-codec
 
       - name: Upload FFmpegKitNext build diagnostics
         if: always()
