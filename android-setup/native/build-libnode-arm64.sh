@@ -314,21 +314,31 @@ fi
 log_phase "Pre-flight gate: memverifikasi config.gypi & makefile yang dihasilkan..."
 python3 - <<'PY'
 import ast
+import os
+import re
 from pathlib import Path
 
 cfg = ast.literal_eval(Path("config.gypi").read_text())
 vars_map = cfg.get("variables", {})
+# Node's configure.py writes Node configure variables to config.gypi. V8-specific
+# GYP_DEFINES are intentionally consumed by GYP and are NOT serialized there.
+# Therefore v8_target_arch must be validated from the live GYP_DEFINES environment,
+# not incorrectly required as a config.gypi key.
 expected = {
     "OS": "android",
     "host_arch": "x64",
     "target_arch": "arm64",
-    "v8_target_arch": "arm64",
     "want_separate_host_toolset": 1,
 }
 print("config.gypi key vars:", {k: vars_map.get(k) for k in expected})
 for k, v in expected.items():
     if vars_map.get(k) != v:
         raise SystemExit(f"PREFLIGHT FAILED: config.gypi variables[{k!r}] = {vars_map.get(k)!r}, expected {v!r}")
+
+gyp_defines = os.environ.get("GYP_DEFINES", "")
+if not re.search(r"(^|\\s)v8_target_arch=arm64(\\s|$)", gyp_defines):
+    raise SystemExit(f"PREFLIGHT FAILED: GYP_DEFINES does not explicitly select V8 ARM64: {gyp_defines!r}")
+print("Verified GYP_DEFINES V8 target: arm64")
 
 out_root = Path("out")
 host_v8_mks = sorted(out_root.rglob("*v8_base_without_compiler*.host.mk"))
