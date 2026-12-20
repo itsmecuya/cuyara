@@ -25,6 +25,50 @@ const nativeDeps = [
   { name: "@ffmpeg-installer/ffmpeg", abiRisk: "high", reason: "Linux binary bundled; needs Android ffmpeg-kit/arm64 binary" },
 ];
 const presentNative = nativeDeps.filter((d) => pkg.dependencies?.[d.name]);
+
+// Scan application source for eager imports of desktop-only native addons.
+// Android packaging deliberately strips these binaries; a static import can
+// prevent the entire plugin registry from loading before a command is invoked.
+const sourceRoots = ["plugins", "src"];
+const sourceExtensions = new Set([".js", ".mjs", ".cjs", ".ts", ".mts", ".cts"]);
+const forbiddenPackages = [
+  "sharp",
+  "@napi-rs/canvas",
+  "@roamhq/wrtc",
+  "ffmpeg-static",
+  "@ffmpeg-installer/ffmpeg",
+];
+const eagerNativeImports = [];
+function walkSource(dir) {
+  if (!fs.existsSync(dir)) return;
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (entry.name === "node_modules" || entry.name.startsWith(".")) continue;
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      walkSource(full);
+      continue;
+    }
+    if (!entry.isFile() || !sourceExtensions.has(path.extname(entry.name))) continue;
+    const source = fs.readFileSync(full, "utf8");
+    for (const dependency of forbiddenPackages) {
+      const escaped = dependency.replace(/[.*+?^${}()|[\]\\]/g, "\\const presentNative = nativeDeps.filter((d) => pkg.dependencies?.[d.name]);");
+      const eagerPattern = new RegExp(
+        String.raw`(?:^|\\n)\\s*(?:import\\s+(?!\\()|export\\s+.*?\\s+from\\s+)["']${escaped}(?:/[^"']*)?["']`,
+        "m",
+      );
+      if (eagerPattern.test(source)) eagerNativeImports.push(`${full}: ${dependency}`);
+    }
+  }
+}
+for (const rootDir of sourceRoots) walkSource(path.join(root, rootDir));
+addCheck(
+  "No eager desktop-native imports",
+  eagerNativeImports.length === 0,
+  eagerNativeImports.length
+    ? eagerNativeImports.join("; ")
+    : "No static imports of stripped Sharp/Canvas/WebRTC/desktop FFmpeg packages in plugins/ or src/",
+);
+
 addCheck(
   "Native dependency audit",
   true,
