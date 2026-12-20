@@ -37,3 +37,36 @@ test("Native FFmpeg bridge rejects empty argument lists before making a request"
     (error) => error instanceof TypeError,
   );
 });
+
+
+test("Android Kotlin and JNI sources expose only authenticated loopback media routes", async () => {
+  const fs = await import("node:fs");
+  const path = await import("node:path");
+  const kotlin = fs.readFileSync(
+    path.resolve("android/app/src/main/java/com/cuyara/pro/NativeMediaBridge.kt"),
+    "utf8",
+  );
+  const bridge = fs.readFileSync(
+    path.resolve("android/app/src/main/java/com/cuyara/pro/CuyaraNodeBridge.kt"),
+    "utf8",
+  );
+  const cpp = fs.readFileSync(
+    path.resolve("android/app/src/main/cpp/cuyara_node_bridge.cpp"),
+    "utf8",
+  );
+  const copiedCpp = fs.readFileSync(
+    path.resolve("android-setup/native/cuyara_node_bridge.cpp"),
+    "utf8",
+  );
+  assert.match(kotlin, /InetAddress\.getByName\("127\.0\.0\.1"\)/);
+  assert.match(kotlin, /x-cuyara-media-token/);
+  assert.match(kotlin, /\/canvas\/render/);
+  assert.match(kotlin, /\/ffmpeg\/exec/);
+  assert.match(bridge, /mediaEndpoint\.port/);
+  assert.match(bridge, /mediaEndpoint\.token/);
+  assert.match(cpp, /CUYARA_MEDIA_BRIDGE_PORT/);
+  assert.match(cpp, /CUYARA_MEDIA_BRIDGE_TOKEN/);
+  assert.match(cpp, /mediaTokenCopy/);
+  assert.equal(cpp, copiedCpp, "CMake source and authoritative copied JNI source must remain identical.");
+  assert.doesNotMatch(cpp, /setenv\("CUYARA_DISABLE_(SHARP|CANVAS|FFMPEG)"/);
+});
