@@ -106,7 +106,15 @@ export async function executeNativeFfmpeg(argumentsList, { timeoutMs = 10 * 60 *
     );
     if (status.status === "success") return status;
     if (status.status === "failed" || status.status === "cancelled") {
-      const error = new Error(status.error || `FFmpegKitNext session ${status.status}`);
+      const diagnostic = [status.error, status.output]
+        .filter((value) => typeof value === "string" && value.trim())
+        .join("\\n")
+        .slice(-6000);
+      const returnCode = status.returnCode == null ? "unknown" : String(status.returnCode);
+      const error = new Error(
+        `FFmpegKitNext session ${status.status} (return code: ${returnCode})${diagnostic ? `\\n${diagnostic}` : ""}`,
+      );
+      error.code = "CUYARA_FFMPEG_SESSION_FAILED";
       error.session = status;
       throw error;
     }
