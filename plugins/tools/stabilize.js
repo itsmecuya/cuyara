@@ -155,40 +155,63 @@ const pluginConfig = {
               maxBuffer: 10 * 1024 * 1024,
           });
           const availableFilters = `${filterResult.stdout || ''}\n${filterResult.stderr || ''}`;
-          if (!/vidstabdetect/.test(availableFilters) || !/vidstabtransform/.test(availableFilters)) {
-              throw new Error('Build FFmpeg pada perangkat ini belum menyertakan filter vid.stab; fitur stabilisasi belum didukung oleh runtime ini.');
+          const hasVidstab = /vidstabdetect/.test(availableFilters) && /vidstabtransform/.test(availableFilters);
+          const hasDeshake = /\\bdeshake\\b/.test(availableFilters);
+          let stabilizationMethod = "vid.stab Gaussian";
+
+          if (hasVidstab) {
+              await runFfmpeg([
+                  '-y',
+                  '-loglevel', 'error',
+                  '-i', tmpIn,
+                  '-vf', `vidstabdetect=stepsize=6:shakiness=${shakiness}:accuracy=${accuracy}:result=${trfFile}`,
+                  '-f', 'null',
+                  '-'
+              ], { timeoutMs: 180000, maxBuffer: 10 * 1024 * 1024 });
+
+              if (!fs.existsSync(trfFile)) {
+                  throw new Error('Gagal menganalisis guncangan video (Pass 1).');
+              }
+
+              const transformFilter = isTripod
+                  ? `vidstabtransform=input=${trfFile}:tripod=1:crop=keep:optzoom=0:zoom=${zoom}:interpol=bilinear`
+                  : `vidstabtransform=input=${trfFile}:smoothing=${smoothing}:optalgo=gauss:maxshift=${maxshift}:maxangle=${maxangle}:crop=keep:optzoom=0:zoom=${zoom}:interpol=bilinear`;
+
+              await runFfmpeg([
+                  '-y',
+                  '-loglevel', 'error',
+                  '-i', tmpIn,
+                  '-vf', transformFilter,
+                  '-c:v', 'libx264',
+                  '-preset', 'fast',
+                  '-crf', '22',
+                  '-pix_fmt', 'yuv420p',
+                  '-c:a', 'aac',
+                  '-b:a', '128k',
+                  tmpOut
+              ], { timeoutMs: 10 * 60 * 1000, maxBuffer: 10 * 1024 * 1024 });
+          } else if (hasDeshake) {
+              // FFmpeg's built-in deshake filter is LGPL-friendly and does not
+              // require the optional GPL libvidstab dependency on Android.
+              const radius = Math.min(64, Math.max(8, 8 + Number(shakiness || 2) * 4));
+              const contrast = Math.min(255, Math.max(100, 100 + Number(accuracy || 4) * 10));
+              stabilizationMethod = "FFmpeg deshake";
+              await runFfmpeg([
+                  '-y',
+                  '-loglevel', 'error',
+                  '-i', tmpIn,
+                  '-vf', `deshake=rx=${radius}:ry=${radius}:blocksize=8:contrast=${contrast}`,
+                  '-c:v', 'libx264',
+                  '-preset', 'fast',
+                  '-crf', '22',
+                  '-pix_fmt', 'yuv420p',
+                  '-c:a', 'aac',
+                  '-b:a', '128k',
+                  tmpOut
+              ], { timeoutMs: 10 * 60 * 1000, maxBuffer: 10 * 1024 * 1024 });
+          } else {
+              throw new Error('Build FFmpeg tidak menyediakan filter vid.stab maupun deshake; fitur stabilisasi tidak tersedia pada runtime ini.');
           }
-
-          await runFfmpeg([
-              '-y',
-              '-loglevel', 'error',
-              '-i', tmpIn,
-              '-vf', `vidstabdetect=stepsize=6:shakiness=${shakiness}:accuracy=${accuracy}:result=${trfFile}`,
-              '-f', 'null',
-              '-'
-          ], { timeoutMs: 180000, maxBuffer: 10 * 1024 * 1024 });
-
-          if (!fs.existsSync(trfFile)) {
-              throw new Error('Gagal menganalisis guncangan video (Pass 1).');
-          }
-
-          const transformFilter = isTripod
-              ? `vidstabtransform=input=${trfFile}:tripod=1:crop=keep:optzoom=0:zoom=${zoom}:interpol=bilinear`
-              : `vidstabtransform=input=${trfFile}:smoothing=${smoothing}:optalgo=gauss:maxshift=${maxshift}:maxangle=${maxangle}:crop=keep:optzoom=0:zoom=${zoom}:interpol=bilinear`;
-
-          await runFfmpeg([
-              '-y',
-              '-loglevel', 'error',
-              '-i', tmpIn,
-              '-vf', transformFilter,
-              '-c:v', 'libx264',
-              '-preset', 'fast',
-              '-crf', '22',
-              '-pix_fmt', 'yuv420p',
-              '-c:a', 'aac',
-              '-b:a', '128k',
-              tmpOut
-          ], { timeoutMs: 10 * 60 * 1000, maxBuffer: 10 * 1024 * 1024 });
 
           if (!fs.existsSync(tmpOut) || fs.statSync(tmpOut).size === 0) {
               throw new Error('Hasil video stabilisasi kosong atau tidak terbentuk.');
