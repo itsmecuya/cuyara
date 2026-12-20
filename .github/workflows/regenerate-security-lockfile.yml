@@ -18,6 +18,16 @@ on:
       - src/lib/system/ffmpeg-loader.js
       - plugins/tools/stabilize.js
       - plugins/convert/audiosticker.js
+      - plugins/audio/cut.js
+      - plugins/tools/audiosticker2.js
+      - plugins/tools/trim.js
+      - plugins/convert/tovn.js
+      - plugins/convert/voice.js
+      - plugins/channel/upstikeraudio.js
+      - plugins/rich/bratvidaudio.js
+      - src/lib/features/elysia-audiofx.js
+      - src/lib/system/image-processor.js
+      - .github/workflows/build-ffmpegkitnext-android.yml
       - src/lib/system/auto-backup.js
       - plugins/owner/backupsc.js
       - src/lib/data/store-backup.js
