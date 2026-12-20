@@ -10,7 +10,7 @@
     "build": "node --check server.js && node --check bot-runtime.js && node --check index.js && node --check config.js",
     "lint": "node --check server.js && node --check bot-runtime.js && node --check index.js && node --check config.js",
     "clean-session": "node src/lib/system/clean-session.js",
-    "test": "node --test tests/*.test.mjs"
+    "test": "node --test --test-force-exit --test-concurrency=1 tests/*.test.mjs"
   },
   "keywords": [
     "whatsapp",
@@ -72,5 +72,23 @@
     "tough-cookie": "^5.1.2",
     "undici": "^7.22.0",
     "yt-search": "^2.13.1"
+  },
+  "overrides": {
+    "btch-downloader": {
+      "brace-expansion": "5.1.6",
+      "markdown-it": "15.1.1",
+      "clean-jsdoc-theme": "5.5.1"
+    },
+    "esbuild": "0.28.2",
+    "minimatch": "11.0.19",
+    "redstar": {
+      "minimatch": "3.1.5"
+    },
+    "multimatch": {
+      "minimatch": "3.1.5"
+    },
+    "readdir-glob": "4.0.0",
+    "css-what": "8.1.0",
+    "glob": "15.0.9"
   }
 }

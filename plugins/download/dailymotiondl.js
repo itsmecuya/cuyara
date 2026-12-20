@@ -9,6 +9,7 @@
 import { ElysiaRuntime } from '../../src/lib/system/bridge.js'
 import fs from 'fs'
 import os from 'os'
+import { getRuntimeTempDir } from '../../src/lib/system/runtime-env.js'
 import path from 'path'
 import { runFfmpeg } from '../../src/lib/system/ffmpeg-loader.js'
 
@@ -68,7 +69,9 @@ const DailymotionDL = ElysiaRuntime.DailymotionDL;
       }
 
       if (result.video) {
-        const tmpFile = path.join(os.tmpdir(), `dm_${Date.now()}.mp4`);
+        const tmpDir = getRuntimeTempDir('tmp');
+        fs.mkdirSync(tmpDir, { recursive: true });
+        const tmpFile = path.join(tmpDir, `dm_${Date.now()}.mp4`);
         try {
           await runFfmpeg(
             ["-y", "-i", result.video, "-c", "copy", "-bsf:a", "aac_adtstoasc", tmpFile],

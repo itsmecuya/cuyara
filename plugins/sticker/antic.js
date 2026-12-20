@@ -6,6 +6,7 @@
 ✧ channel: https://whatsapp.com/channel/0029Vb9lh6PC6Zvq7Mq3H40d
 ————–· 「 YT : @ITSME-CUYA 」·–————
  */
+import { createCanvas, loadImage } from '@napi-rs/canvas'
 import { ElysiaRuntime } from '../../src/lib/system/bridge.js'
 const elysiaGlobal = ElysiaRuntime.elysiaGlobal;
 
@@ -76,11 +77,26 @@ const pluginConfig = {
     }
 
     if (firstType !== "VP8X") {
-      const sharp = await loadSharp();
-      const meta = await sharp(webpBuffer).metadata();
-      const width = meta.width || 512;
-      const height = meta.height || 512;
-      const hasAlpha = !!meta.hasAlpha;
+      const chunkType = webpBuffer.slice(12, 16).toString();
+      let width = 512;
+      let height = 512;
+      let hasAlpha = false;
+      if (chunkType === "VP8 " && webpBuffer.length >= 30) {
+        width = webpBuffer.readUInt16LE(26) & 0x3fff;
+        height = webpBuffer.readUInt16LE(28) & 0x3fff;
+      } else if (chunkType === "VP8L" && webpBuffer.length >= 25) {
+        const b1 = webpBuffer[21];
+        const b2 = webpBuffer[22];
+        const b3 = webpBuffer[23];
+        const b4 = webpBuffer[24];
+        width = 1 + b1 + ((b2 & 0x3f) << 8);
+        height = 1 + (b2 >> 6) + (b3 << 2) + ((b4 & 0x0f) << 10);
+        hasAlpha = (b4 & 0x10) !== 0;
+      } else {
+        const image = await loadImage(webpBuffer);
+        width = image.width || width;
+        height = image.height || height;
+      }
 
       const vp8xData = Buffer.alloc(10);
       let flags = 0x08;
@@ -88,7 +104,6 @@ const pluginConfig = {
       vp8xData.writeUInt8(flags, 0);
       vp8xData.writeUIntLE(Math.max(0, width - 1), 4, 3);
       vp8xData.writeUIntLE(Math.max(0, height - 1), 7, 3);
-
       chunks.unshift(makeChunk("VP8X", vp8xData));
     } else {
       const original = Buffer.from(chunks[0]);
@@ -110,32 +125,19 @@ const pluginConfig = {
     return crypto.createHash('sha256').update(buffer).digest();
   }
 
-  async function loadSharp() {
-    const sharpMod = await import('sharp').catch(() => null);
-    if (!sharpMod?.default) throw new Error('Install sharp dulu:\nnpm i sharp');
-    return sharpMod.default;
-  }
-
   async function makeThumbnailJpeg(buffer) {
-    const sharp = await loadSharp();
-    return await sharp(buffer)
-      .resize(252, 252, { fit: 'cover' })
-      .jpeg()
-      .toBuffer();
+    const image = await loadImage(buffer);
+    const canvas = createCanvas(252, 252);
+    const ctx = canvas.getContext("2d");
+    ctx.drawImage(image, 0, 0, 252, 252);
+    return canvas.toBuffer("image/jpeg", { quality: 85 });
   }
 
   async function makeBlankTrayWebp() {
-    const sharp = await loadSharp();
-    return await sharp({
-      create: {
-        width: 252,
-        height: 252,
-        channels: 4,
-        background: { r: 0, g: 0, b: 0, alpha: 0 },
-      },
-    })
-      .webp()
-      .toBuffer();
+    const canvas = createCanvas(252, 252);
+    const ctx = canvas.getContext("2d");
+    ctx.clearRect(0, 0, 252, 252);
+    return canvas.toBuffer("image/webp", { quality: 80 });
   }
 
   function downloadPackFromServer(directPath, mediaKey) {

@@ -8,6 +8,7 @@
  */
 import axios from 'axios'
 import { createCanvas, loadImage, GlobalFonts } from '@napi-rs/canvas'
+import { getRuntimeTempDir } from '../../src/lib/system/runtime-env.js'
 import { writeFile, mkdir } from 'node:fs/promises'
 import { existsSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
@@ -266,7 +267,7 @@ async function handler(m, { sock }) {
         const nama = m.pushName || 'Someone';
         const username = '@' + m.sender.split('@')[0];
 
-        const tempDir = join(process.cwd(), 'temp');
+        const tempDir = getRuntimeTempDir('tmp');
         if (!existsSync(tempDir)) await mkdir(tempDir, { recursive: true });
 
         const outPath = join(tempDir, `igstory_${Date.now()}.png`);

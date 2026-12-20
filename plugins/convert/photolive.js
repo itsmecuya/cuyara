@@ -9,6 +9,7 @@
 import fs from "fs"
 import path from "path"
 import { runFfmpeg } from "../../src/lib/system/ffmpeg-loader.js"
+import { getRuntimeTempDir } from "../../src/lib/system/runtime-env.js"
 import { prepareWAMessageMedia, generateWAMessageFromContent } from "@rexxhayanasi/elaina-baileys"
 
 const pluginConfig = {
@@ -37,7 +38,7 @@ function pickVideo(m) {
 }
 
 async function firstFrame(videoBuffer) {
-  const tmpDir = path.join(process.cwd(), "database", "tmp")
+  const tmpDir = getRuntimeTempDir("tmp")
   fs.mkdirSync(tmpDir, { recursive: true })
   const id = `${Date.now()}_${Math.floor(Math.random() * 100000)}`
   const input = path.join(tmpDir, `photolive_${id}.mp4`)

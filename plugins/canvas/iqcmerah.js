@@ -7,6 +7,7 @@
 ————–· 「 YT : @ITSME-CUYA 」·–————
  */
 import { createCanvas, loadImage, GlobalFonts } from '@napi-rs/canvas';
+import { getRuntimeTempDir } from '../../src/lib/system/runtime-env.js';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
@@ -15,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = join(__dirname, '../..');
 const TEMPLATE_PATH = join(ROOT_DIR, 'assets', 'image', 'iqcmerah-template.png');
-const TEMP_DIR = join(process.cwd(), 'temp');
+const TEMP_DIR = getRuntimeTempDir('tmp');
 
 // WEmoji/Apple-style emoji source used by VOSV2 in this bot.
 const EMOJI_JSON_URL = 'https://media.githubusercontent.com/media/Ditzzx-vibecoder/entahlah/main/emoji-apple.json';

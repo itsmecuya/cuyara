@@ -6,9 +6,9 @@
 ✧ channel: https://whatsapp.com/channel/0029Vb9lh6PC6Zvq7Mq3H40d
 ————–· 「 YT : @ITSME-CUYA 」·–————
  */
-import { ElysiaRuntime } from '../../src/lib/system/bridge.js'
 import { unlinkSync, readFileSync, writeFileSync, existsSync, mkdirSync } from 'fs'
-import { exec } from 'child_process'
+import { runFfmpeg } from '../../src/lib/system/ffmpeg-loader.js'
+import { getRuntimeTempDir } from '../../src/lib/system/runtime-env.js'
 
 const pluginConfig = {
     name: "tremolo",
@@ -40,13 +40,14 @@ async function handler(m, { conn, sock, usedPrefix, command, reply }) {
         return (reply || m.reply)(`*[INFO] Reply audio atau VN dengan perintah ${usedPrefix + command}*`)
       }
 
-      let tmpDir = join(process.cwd(), 'database', 'tmp')
+      let tmpDir = getRuntimeTempDir('tmp')
       if (!existsSync(tmpDir)) mkdirSync(tmpDir, { recursive: true })
 
       let getRandom = (ext) => `${Math.floor(Math.random() * 100000)}_${Date.now()}${ext}`
       let inputPath = join(tmpDir, getRandom(".mp3"))
       let outputPath = join(tmpDir, getRandom(".mp3"))
 
+      let ownsInputPath = false
       let media = null
       if (typeof q.download === "function") {
         media = await q.download().catch(() => null)
@@ -59,28 +60,30 @@ async function handler(m, { conn, sock, usedPrefix, command, reply }) {
         inputPath = media
       } else if (Buffer.isBuffer(media)) {
         writeFileSync(inputPath, media)
+        ownsInputPath = true
       } else {
         return (reply || m.reply)("❌ Gagal mengunduh audio. Balas (reply) pesan audio atau VN!")
       }
 
-      const ffmpegFilter = "-af tremolo=f=6.0:d=0.8"
-      exec(`ffmpeg -hide_banner -loglevel error -y -i "${inputPath}" ${ffmpegFilter} "${outputPath}"`, async (err) => {
-        try {
-          try { unlinkSync(inputPath) } catch {}
-          if (err) return (reply || m.reply)("❌ Gagal memproses efek audio!")
-
-          let buff = readFileSync(outputPath)
-          await client.sendMessage(m.chat, {
-            audio: buff,
-            mimetype: "audio/mpeg",
-            ptt: false
-          }, { quoted: m })
-
-          try { unlinkSync(outputPath) } catch {}
-        } catch {
-          (reply || m.reply)("Error processing audio file")
-        }
-      })
+      try {
+        await runFfmpeg([
+          "-hide_banner", "-loglevel", "error", "-y", "-i", inputPath,
+          "-af", "tremolo=f=6.0:d=0.8",
+          outputPath,
+        ], { timeoutMs: 120000 });
+        const buff = readFileSync(outputPath);
+        await client.sendMessage(m.chat, {
+          audio: buff,
+          mimetype: "audio/mpeg",
+          ptt: false,
+        }, { quoted: m });
+      } catch (error) {
+        console.error("[AUDIO EFFECT]", error);
+        return (reply || m.reply)("❌ Gagal memproses efek audio!");
+      } finally {
+        try { if (ownsInputPath && existsSync(inputPath)) unlinkSync(inputPath); } catch {}
+        try { if (existsSync(outputPath)) unlinkSync(outputPath); } catch {}
+      }
     } catch (e) {
       console.error(e);
       (reply || m.reply)("❌ Terjadi kesalahan pada fitur audio effect.")

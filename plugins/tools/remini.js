@@ -26,9 +26,9 @@ const pluginConfig = {
 
 import fs from 'node:fs'
 import path from 'node:path'
-import os from 'node:os'
 import crypto from 'node:crypto'
 import { runFfmpeg as runFfmpegNative } from '../../src/lib/system/ffmpeg-loader.js'
+import { getRuntimeTempDir } from '../../src/lib/system/runtime-env.js'
 
   const MAX_BYTES = 50 * 1024 * 1024
   const MAX_SECONDS = 60
@@ -127,8 +127,10 @@ import { runFfmpeg as runFfmpegNative } from '../../src/lib/system/ffmpeg-loader
     busy = true
 
     const id = `${Date.now()}_${crypto.randomBytes(4).toString('hex')}`
-    const tmpIn = path.join(os.tmpdir(), `hdv_in_${id}.mp4`)
-    const tmpOut = path.join(os.tmpdir(), `hdv_out_${id}.mp4`)
+    const tempDir = getRuntimeTempDir('tmp')
+    fs.mkdirSync(tempDir, { recursive: true })
+    const tmpIn = path.join(tempDir, `hdv_in_${id}.mp4`)
+    const tmpOut = path.join(tempDir, `hdv_out_${id}.mp4`)
     const started = Date.now()
 
     try {

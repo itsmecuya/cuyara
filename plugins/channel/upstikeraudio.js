@@ -9,9 +9,9 @@
 import * as baileys from "@rexxhayanasi/elaina-baileys";
 import { randomBytes } from "node:crypto";
 import { runFfmpeg } from "../../src/lib/system/ffmpeg-loader.js";
+import { getRuntimeTempDir } from "../../src/lib/system/runtime-env.js";
 import fs from "node:fs/promises";
 import path from "node:path";
-import os from "node:os";
 import config from "../../config.js";
 import { getCurrent } from "./setch.js";
 import { ensureAudioStickerProtoPatched } from "../../src/lib/core/audio-sticker-proto.js";
@@ -584,9 +584,11 @@ async function handler(m, { sock, text, prefix, reply }) {
   }
 
   const tmpId = randomBytes(6).toString("hex");
-  const inPath = path.join(os.tmpdir(), `upch_as_${tmpId}.mp4`);
-  const webpPath = path.join(os.tmpdir(), `upch_as_${tmpId}.webp`);
-  const oggPath = path.join(os.tmpdir(), `upch_as_${tmpId}.ogg`);
+  const tmpDir = getRuntimeTempDir("tmp");
+  await fs.mkdir(tmpDir, { recursive: true });
+  const inPath = path.join(tmpDir, `upch_as_${tmpId}.mp4`);
+  const webpPath = path.join(tmpDir, `upch_as_${tmpId}.webp`);
+  const oggPath = path.join(tmpDir, `upch_as_${tmpId}.ogg`);
 
   try {
     const buf = await downloadNodeBuffer(

@@ -44,6 +44,7 @@ async function getTemplate() {
 }
 
 async function getTemplateImage() {
+    if (!_tplExists(TEMPLATE)) return null
     if (!templateImageCache) {
         templateImageCache = await loadImage(await getTemplate())
     }
@@ -65,6 +66,62 @@ function drawCircleImage(ctx, image, cx, cy, radius) {
     const dy = cy - dh / 2
     ctx.drawImage(image, dx, dy, dw, dh)
     ctx.restore()
+}
+
+function drawFallbackCallScreen(ctx) {
+    const bg = ctx.createLinearGradient(0, 0, 0, H)
+    bg.addColorStop(0, '#17232b')
+    bg.addColorStop(0.55, '#0b141a')
+    bg.addColorStop(1, '#061016')
+    ctx.fillStyle = bg
+    ctx.fillRect(0, 0, W, H)
+
+    ctx.fillStyle = '#dce5e9'
+    ctx.font = '18px Arial, sans-serif'
+    ctx.textAlign = 'left'
+    ctx.fillText('9:41', 34, 42)
+    ctx.textAlign = 'right'
+    ctx.fillText('●  Wi-Fi  ▰', W - 30, 42)
+
+    ctx.textAlign = 'center'
+    ctx.fillStyle = '#f1f3f4'
+    ctx.font = 'bold 24px Arial, sans-serif'
+    ctx.fillText('WhatsApp', AVATAR_X, 88)
+    ctx.fillStyle = '#aebac1'
+    ctx.font = '16px Arial, sans-serif'
+    ctx.fillText('Panggilan suara', AVATAR_X, 178)
+
+    ctx.fillStyle = '#26343d'
+    ctx.beginPath()
+    ctx.arc(AVATAR_X, AVATAR_Y, AVATAR_RADIUS + 12, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.fillStyle = '#43545f'
+    ctx.beginPath()
+    ctx.arc(AVATAR_X, AVATAR_Y - 34, 52, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.beginPath()
+    ctx.ellipse(AVATAR_X, AVATAR_Y + 78, 88, 62, 0, Math.PI, 0)
+    ctx.fill()
+
+    ctx.fillStyle = '#dce5e9'
+    ctx.font = '18px Arial, sans-serif'
+    ctx.fillText('Memanggil…', AVATAR_X, 850)
+
+    const buttons = [
+        { x: 110, label: 'Mic', color: '#26343d' },
+        { x: 260, label: 'Audio', color: '#26343d' },
+        { x: 410, label: 'Video', color: '#26343d' },
+        { x: 560, label: 'Akhiri', color: '#e53935' },
+    ]
+    for (const button of buttons) {
+        ctx.fillStyle = button.color
+        ctx.beginPath()
+        ctx.arc(button.x, 1190, 48, 0, Math.PI * 2)
+        ctx.fill()
+        ctx.fillStyle = '#f1f3f4'
+        ctx.font = '14px Arial, sans-serif'
+        ctx.fillText(button.label, button.x, 1265)
+    }
 }
 
 function drawHeaderText(ctx, name, duration) {
@@ -89,8 +146,10 @@ async function generateLocalCallEdit(name, duration, avatarBuffer) {
     const ctx = canvas.getContext('2d')
     const template = await getTemplateImage()
 
-    // Use the user's exact reference screenshot as the visual template.
-    ctx.drawImage(template, 0, 0, W, H)
+    // Prefer the exact reference template when present; render a native
+    // WhatsApp-style fallback when the optional image asset is absent.
+    if (template) ctx.drawImage(template, 0, 0, W, H)
+    else drawFallbackCallScreen(ctx)
 
     drawHeaderText(ctx, name, duration)
 
@@ -106,9 +165,6 @@ async function generateLocalCallEdit(name, duration, avatarBuffer) {
 }
 
 async function handler(m, { sock }) {
-    if (!_tplExists(TEMPLATE)) {
-        return m.reply('⚠️ Template belum ada.\n\nLetakkan gambar template di:\n`assets/calledit-template.png`')
-    }
     const text = String(m.text || '').trim()
 
     if (!text.includes('/')) {

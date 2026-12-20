@@ -27,10 +27,8 @@ const pluginConfig = {
 
   const fs = (__m => __m.default ?? __m)((await import('node:fs')))
   const path = (__m => __m.default ?? __m)((await import('node:path')))
-  const os = (__m => __m.default ?? __m)((await import('node:os')))
+  const { getRuntimeTempDir } = await import('../../src/lib/system/runtime-env.js')
   const crypto = (__m => __m.default ?? __m)((await import('node:crypto')))
-const { promisify } = (await import('node:util'))
-
 
   const formatBytes = (bytes, decimals = 2) => {
       if (!bytes || bytes === 0) return '0 Bytes';
@@ -111,7 +109,8 @@ const { promisify } = (await import('node:util'))
       reply(global.mess?.wait || '⏳ _Sedang mengunduh dan menstabilkan video secara natural... Mohon tunggu._ 🪄');
 
       const id = `${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
-      const tmpDir = os.tmpdir();
+      const tmpDir = getRuntimeTempDir('tmp');
+      await fs.promises.mkdir(tmpDir, { recursive: true });
       const tmpIn = path.join(tmpDir, `stab_in_${id}.mp4`);
       const trfFile = path.join(tmpDir, `stab_trf_${id}.trf`);
       const tmpOut = path.join(tmpDir, `stab_out_${id}.mp4`);
@@ -137,17 +136,13 @@ const { promisify } = (await import('node:util'))
           let duration = 0;
           try {
               const probeRes = await runFfmpeg([
-                  '-hide_banner',
-                  '-i', tmpIn,
-                  '-t', '0.001',
-                  '-f', 'null',
-                  '-'
-              ], { timeoutMs: 30000 });
-              const durationMatch = String(probeRes.stderr || '').match(/Duration:\\s*(\\d+):(\\d+):(\\d+(?:\\.\\d+)?)/);
+                  '-hide_banner', '-i', tmpIn, '-t', '0.001', '-f', 'null', '-'
+              ], { timeoutMs: 30000, maxBuffer: 10 * 1024 * 1024 });
+              const probeText = `${probeRes.stderr || ''}\n${probeRes.stdout || ''}`;
+              const durationMatch = probeText.match(/Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/i);
               if (durationMatch) {
                   duration = Number(durationMatch[1]) * 3600 + Number(durationMatch[2]) * 60 + Number(durationMatch[3]);
               }
-
               if (duration > 120) {
                   return reply(`❌ Durasi video terlalu panjang (${formatDuration(duration)})!\nMaksimal durasi yang diizinkan adalah 120 detik (2 menit).`);
               }
@@ -155,36 +150,68 @@ const { promisify } = (await import('node:util'))
               console.warn('[STABILIZE PROBE WARN]', e?.message || e);
           }
 
-          await runFfmpeg([
-              '-y',
-              '-loglevel', 'error',
-              '-i', tmpIn,
-              '-vf', `vidstabdetect=stepsize=6:shakiness=${shakiness}:accuracy=${accuracy}:result=${trfFile}`,
-              '-f', 'null',
-              '-'
-          ], { timeoutMs: 180000, maxBuffer: 10 * 1024 * 1024 });
+          const filterResult = await runFfmpeg(['-hide_banner', '-filters'], {
+              timeoutMs: 30000,
+              maxBuffer: 10 * 1024 * 1024,
+          });
+          const availableFilters = `${filterResult.stdout || ''}\n${filterResult.stderr || ''}`;
+          const hasVidstab = /vidstabdetect/.test(availableFilters) && /vidstabtransform/.test(availableFilters);
+          const hasDeshake = /deshake/.test(availableFilters);
+          let stabilizationMethod = "vid.stab Gaussian";
 
-          if (!fs.existsSync(trfFile)) {
-              throw new Error('Gagal menganalisis guncangan video (Pass 1).');
+          if (hasVidstab) {
+              await runFfmpeg([
+                  '-y',
+                  '-loglevel', 'error',
+                  '-i', tmpIn,
+                  '-vf', `vidstabdetect=stepsize=6:shakiness=${shakiness}:accuracy=${accuracy}:result=${trfFile}`,
+                  '-f', 'null',
+                  '-'
+              ], { timeoutMs: 180000, maxBuffer: 10 * 1024 * 1024 });
+
+              if (!fs.existsSync(trfFile)) {
+                  throw new Error('Gagal menganalisis guncangan video (Pass 1).');
+              }
+
+              const transformFilter = isTripod
+                  ? `vidstabtransform=input=${trfFile}:tripod=1:crop=keep:optzoom=0:zoom=${zoom}:interpol=bilinear`
+                  : `vidstabtransform=input=${trfFile}:smoothing=${smoothing}:optalgo=gauss:maxshift=${maxshift}:maxangle=${maxangle}:crop=keep:optzoom=0:zoom=${zoom}:interpol=bilinear`;
+
+              await runFfmpeg([
+                  '-y',
+                  '-loglevel', 'error',
+                  '-i', tmpIn,
+                  '-vf', transformFilter,
+                  '-c:v', 'libx264',
+                  '-preset', 'fast',
+                  '-crf', '22',
+                  '-pix_fmt', 'yuv420p',
+                  '-c:a', 'aac',
+                  '-b:a', '128k',
+                  tmpOut
+              ], { timeoutMs: 10 * 60 * 1000, maxBuffer: 10 * 1024 * 1024 });
+          } else if (hasDeshake) {
+              // FFmpeg's built-in deshake filter is LGPL-friendly and does not
+              // require the optional GPL libvidstab dependency on Android.
+              const radius = Math.min(64, Math.max(8, 8 + Number(shakiness || 2) * 4));
+              const contrast = Math.min(255, Math.max(100, 100 + Number(accuracy || 4) * 10));
+              stabilizationMethod = "FFmpeg deshake";
+              await runFfmpeg([
+                  '-y',
+                  '-loglevel', 'error',
+                  '-i', tmpIn,
+                  '-vf', `deshake=rx=${radius}:ry=${radius}:blocksize=8:contrast=${contrast}`,
+                  '-c:v', 'libx264',
+                  '-preset', 'fast',
+                  '-crf', '22',
+                  '-pix_fmt', 'yuv420p',
+                  '-c:a', 'aac',
+                  '-b:a', '128k',
+                  tmpOut
+              ], { timeoutMs: 10 * 60 * 1000, maxBuffer: 10 * 1024 * 1024 });
+          } else {
+              throw new Error('Build FFmpeg tidak menyediakan filter vid.stab maupun deshake; fitur stabilisasi tidak tersedia pada runtime ini.');
           }
-
-          const transformFilter = isTripod
-              ? `vidstabtransform=input=${trfFile}:tripod=1:crop=keep:optzoom=0:zoom=${zoom}:interpol=bilinear`
-              : `vidstabtransform=input=${trfFile}:smoothing=${smoothing}:optalgo=gauss:maxshift=${maxshift}:maxangle=${maxangle}:crop=keep:optzoom=0:zoom=${zoom}:interpol=bilinear`;
-
-          await runFfmpeg([
-              '-y',
-              '-loglevel', 'error',
-              '-i', tmpIn,
-              '-vf', transformFilter,
-              '-c:v', 'libx264',
-              '-preset', 'fast',
-              '-crf', '22',
-              '-pix_fmt', 'yuv420p',
-              '-c:a', 'aac',
-              '-b:a', '128k',
-              tmpOut
-          ], { timeoutMs: 300000, maxBuffer: 10 * 1024 * 1024 });
 
           if (!fs.existsSync(tmpOut) || fs.statSync(tmpOut).size === 0) {
               throw new Error('Hasil video stabilisasi kosong atau tidak terbentuk.');
@@ -201,7 +228,7 @@ const { promisify } = (await import('node:util'))
               `• 📐 *Zoom Pangkas:* \`${zoom}%\`\n` +
               `• ⏱️ *Durasi:* \`${formatDuration(duration)}${durText}\`\n` +
               `• 📦 *Ukuran:* \`${sizeBefore} ➔ ${sizeAfter}\`\n` +
-              `• 🛠️ *Metode:* \`Natural Gaussian (No Distortion)\`\n\n` +
+              `• 🛠️ *Metode:* \`${stabilizationMethod}\`\n\n` +
               `_Video lebih stabil dan bebas dari efek goyang mabuk/zoom aneh!_ 🌿`;
 
           await client.sendMessage(

@@ -8,12 +8,10 @@
  */
 import { ElysiaRuntime } from '../../src/lib/system/bridge.js'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
-import { createRequire } from 'node:module'
-import { execFile } from 'node:child_process'
-import { promisify } from 'node:util'
 import { fileURLToPath } from 'node:url'
+import { runFfmpeg } from '../../src/lib/system/ffmpeg-loader.js'
+import { getRuntimeTempDir } from '../../src/lib/system/runtime-env.js'
 
 const pluginConfig = {
     name: "attp",
@@ -33,13 +31,11 @@ const pluginConfig = {
 
 const config = ElysiaRuntime.config;
 
-const execFileAsync = promisify(execFile)
-const FONT_FILE = fileURLToPath(new URL('../../assets/fonts/Inter-Bold.ttf', import.meta.url))
+const FONT_FILE = fileURLToPath(new URL('../../src/assets/fonts/Inter-ExtraBold.otf', import.meta.url))
 const COLORS = ['#ff3b30', '#ff9500', '#ffd60a', '#34c759', '#00c7ff', '#3d5afe', '#aa44ff', '#ff2d95']
 const SIZE = 512
 
-let ffmpegBin = 'ffmpeg'
-try { ffmpegBin = createRequire(import.meta.url)('@ffmpeg-installer/ffmpeg').path || 'ffmpeg' } catch {}
+
 
 let busy = 0
 
@@ -58,7 +54,9 @@ async function handler(m, { sock, text, reply, prefix, usedPrefix }) {
   try { GlobalFonts.registerFromPath(FONT_FILE, 'AttpFont') } catch {}
 
   busy++
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'attp-'))
+  const tempRoot = getRuntimeTempDir('tmp')
+  fs.mkdirSync(tempRoot, { recursive: true })
+  const dir = fs.mkdtempSync(path.join(tempRoot, 'attp-'))
   try {
     const canvas = createCanvas(SIZE, SIZE)
     const ctx = canvas.getContext('2d')
@@ -100,13 +98,13 @@ async function handler(m, { sock, text, reply, prefix, usedPrefix }) {
     }
 
     const out = path.join(dir, 'out.webp')
-    await execFileAsync(ffmpegBin, [
+    await runFfmpeg([
       '-y', '-hide_banner', '-nostdin', '-loglevel', 'error',
       '-framerate', '6', '-i', path.join(dir, 'f%d.png'),
       '-vcodec', 'libwebp', '-lossless', '1', '-loop', '0',
       '-preset', 'default', '-an', '-vsync', '0',
       '-s', `${SIZE}:${SIZE}`, out
-    ], { timeout: 60000 })
+    ], { timeoutMs: 60000 })
 
     await sock.sendImageAsSticker(m.chat, fs.readFileSync(out), m, {
       packname: config.sticker.packname,
@@ -114,7 +112,7 @@ async function handler(m, { sock, text, reply, prefix, usedPrefix }) {
     })
   } catch (e) {
     console.error('[attp]', e?.message || e)
-    return reply('❌ Gagal membuat stiker animasi. Pastikan ffmpeg dengan dukungan webp terpasang.')
+    return reply('❌ Gagal membuat stiker animasi. Periksa dukungan encoder WebP pada runtime.')
   } finally {
     busy--
     fs.rmSync(dir, { recursive: true, force: true })

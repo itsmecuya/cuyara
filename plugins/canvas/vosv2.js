@@ -78,7 +78,7 @@ async function drawMixedText(ctx, text, x, y, fontSize) {
   for (const part of parts) {
     if (isEmojiSegment(part)) {
       const size = fontSize * 1.05;
-      const img = await getEmojiImage(part);
+      const img = await getEmojiImage(part).catch(() => null);
       if (img) {
         ctx.drawImage(img, currentX, y - size / 2, size, size);
       } else {
@@ -113,10 +113,12 @@ const TEMPLATE = join(process.cwd(), 'assets', 'vosv2-template.jpg');
 const W = 886;
 const H = 1536;
 
-let templateCache = null;
+let templateCache;
 
 async function getTemplate() {
-  if (!templateCache) templateCache = await readFile(TEMPLATE);
+  if (templateCache !== undefined) return templateCache;
+  try { templateCache = await readFile(TEMPLATE); }
+  catch { templateCache = null; }
   return templateCache;
 }
 
@@ -180,13 +182,62 @@ async function fitQuote(ctx, quote) {
   };
 }
 
+function drawFallbackVosv2(ctx) {
+  const bg = ctx.createLinearGradient(0, 0, W, H);
+  bg.addColorStop(0, '#101b2d');
+  bg.addColorStop(0.55, '#263b58');
+  bg.addColorStop(1, '#080e18');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+
+  ctx.fillStyle = '#18283d';
+  ctx.fillRect(0, 0, W, 100);
+  ctx.fillStyle = '#f4f7fb';
+  ctx.font = 'bold 30px Arial, sans-serif';
+  ctx.textAlign = 'left';
+  ctx.fillText('Windows Media Player', 48, 62);
+  ctx.fillStyle = '#a9bfd3';
+  ctx.font = '18px Arial, sans-serif';
+  ctx.fillText('Now Playing', 54, 178);
+
+  ctx.fillStyle = '#f5f7fa';
+  ctx.fillRect(70, 480, 746, 560);
+  ctx.strokeStyle = '#c6d0da';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(70, 480, 746, 560);
+
+  ctx.fillStyle = '#e8edf3';
+  ctx.fillRect(92, 505, 702, 54);
+  ctx.fillStyle = '#26384e';
+  ctx.font = 'bold 20px Arial, sans-serif';
+  ctx.fillText('Now Playing', 116, 540);
+
+  ctx.fillStyle = '#111827';
+  ctx.font = '16px Arial, sans-serif';
+  ctx.fillText('CUYARA • Media Player', 70, 1090);
+
+  ctx.fillStyle = '#172b45';
+  ctx.fillRect(70, 1140, 746, 150);
+  ctx.fillStyle = '#d9e5f2';
+  ctx.fillRect(120, 1185, 646, 5);
+  for (let i = 0; i < 5; i += 1) {
+    ctx.fillStyle = '#d9e5f2';
+    ctx.beginPath();
+    ctx.arc(310 + i * 68, 1245, 20, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
 async function drawVosv2(quote) {
   const canvas = createCanvas(W, H);
   const ctx = canvas.getContext('2d');
-  const template = await loadImage(await getTemplate());
-
-  // Use the supplied reference image as the actual VOSV2 design.
-  ctx.drawImage(template, 0, 0, W, H);
+  const templateBuffer = await getTemplate();
+  if (templateBuffer) {
+    const template = await loadImage(templateBuffer);
+    ctx.drawImage(template, 0, 0, W, H);
+  } else {
+    drawFallbackVosv2(ctx);
+  }
 
   const fitted = await fitQuote(ctx, quote);
   ctx.fillStyle = '#050505';

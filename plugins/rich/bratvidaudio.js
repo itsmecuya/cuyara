@@ -19,6 +19,7 @@ import {
   executeNativeFfmpeg,
 } from "../../src/lib/system/native-media-bridge.js";
 import config from "../../config.js";
+import { getRuntimeTempDir } from "../../src/lib/system/runtime-env.js";
 import { renderBratAnimation, hasEmoji } from "../../src/lib/core/brat-emoji.js";
 import { fetchFaaMediaBuffer, fetchTtsOpusBuffer } from "../../src/lib/features/faa-api.js";
 
@@ -305,7 +306,7 @@ async function handler(m, { sock, text, args }) {
 
   await m.react("🕕");
 
-  const tempDir = path.join(process.cwd(), "storage", "temp");
+  const tempDir = getRuntimeTempDir("tmp");
   await fs.mkdir(tempDir, { recursive: true });
   const uid = randomBytes(6).toString("hex");
   const vidInPath = path.join(tempDir, `bva_vid_${uid}.bin`);

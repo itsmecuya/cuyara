@@ -86,24 +86,34 @@ jobs:
     name: Build CUYARA Pro
     if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 60
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Resolve trusted FFmpegKitNext artifact from main for pull-request validation
+      - name: Resolve FFmpegKitNext artifact built for this PR branch
         if: ${{ github.event_name == 'pull_request' }}
         id: ffmpegkitnext
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_BRANCH: ${{ github.head_ref }}
         run: |
-          RUN_ID="$(gh run list --workflow build-ffmpegkitnext-android.yml --branch main --status success --limit 10 --json databaseId,conclusion --jq '[.[] | select(.conclusion == "success")][0].databaseId // empty')"
+          RUN_ID=""
+          # The PR branch builds a pinned upstream FFmpegKitNext v9.0.0 AAR
+          # with libwebp enabled. Wait for that artifact instead of silently
+          # validating against the older main artifact without libwebp.
+          for attempt in $(seq 1 60); do
+            RUN_ID="$(gh run list --workflow build-ffmpegkitnext-android.yml --branch "$PR_BRANCH" --limit 1 --json databaseId,status,conclusion --jq '[.[] | select(.status == "completed" and .conclusion == "success")][0].databaseId // empty')"
+            if [[ -n "$RUN_ID" ]]; then break; fi
+            echo "Waiting for the PR-branch FFmpegKitNext build (attempt $attempt/60)..."
+            sleep 30
+          done
           if [[ -z "$RUN_ID" ]]; then
-            echo "::error::No successful trusted main FFmpegKitNext build artifact is available."
+            echo "::error::No successful FFmpegKitNext ARM64 + libwebp artifact was built for this PR branch."
             exit 1
           fi
-          echo "Using trusted main FFmpegKitNext artifact from run $RUN_ID"
+          echo "Using PR-branch FFmpegKitNext artifact from run $RUN_ID"
           echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
 
       - name: Download official FFmpegKitNext Android AAR
@@ -358,10 +368,22 @@ jobs:
         if: ${{ github.event_name != 'workflow_dispatch' || inputs.build_type == 'debug' }}
         working-directory: android
         run: |
-          gradle assembleDebug --no-daemon \
-            -Pcuyara.versionName="${{ inputs.version_name || '1.0.0' }}" \
-            -Pcuyara.versionCode="${{ inputs.version_code || '1' }}" \
-            -Pcuyara.requireNative=true
+          # Maven Central can temporarily rate-limit CI (HTTP 429). Retry the
+          # same Gradle task with backoff; do not treat a transient repository
+          # response as a source/build failure.
+          for attempt in 1 2 3; do
+            if gradle assembleDebug --no-daemon \
+              -Pcuyara.versionName="${{ inputs.version_name || '1.0.0' }}" \
+              -Pcuyara.versionCode="${{ inputs.version_code || '1' }}" \
+              -Pcuyara.requireNative=true; then
+              exit 0
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "::error::Gradle Debug build failed after 3 attempts."
+              exit 1
+            fi
+            sleep $((attempt * 30))
+          done
 
       - name: Build Signed Release APK & AAB
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_type == 'release' }}
@@ -374,14 +396,23 @@ jobs:
         run: |
           echo "$KEYSTORE_BASE64" | base64 -d > app/release.keystore
           trap 'rm -f app/release.keystore' EXIT
-          gradle assembleRelease bundleRelease --no-daemon \
-            -Pcuyara.versionName="${{ inputs.version_name || '1.0.0' }}" \
-            -Pcuyara.versionCode="${{ inputs.version_code || '1' }}" \
-            -Pcuyara.requireNative=true \
-            -Pandroid.injected.signing.store.file="$(pwd)/app/release.keystore" \
-            -Pandroid.injected.signing.store.password="$KEYSTORE_PASSWORD" \
-            -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
-            -Pandroid.injected.signing.key.password="$KEY_PASSWORD"
+          for attempt in 1 2 3; do
+            if gradle assembleRelease bundleRelease --no-daemon \
+              -Pcuyara.versionName="${{ inputs.version_name || '1.0.0' }}" \
+              -Pcuyara.versionCode="${{ inputs.version_code || '1' }}" \
+              -Pcuyara.requireNative=true \
+              -Pandroid.injected.signing.store.file="$(pwd)/app/release.keystore" \
+              -Pandroid.injected.signing.store.password="$KEYSTORE_PASSWORD" \
+              -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
+              -Pandroid.injected.signing.key.password="$KEY_PASSWORD"; then
+              exit 0
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "::error::Gradle Release build failed after 3 attempts."
+              exit 1
+            fi
+            sleep $((attempt * 30))
+          done
 
       - name: Validate APK/AAB outputs, package ID, ELF architecture, 16 KB alignment & signature
         id: validate_out

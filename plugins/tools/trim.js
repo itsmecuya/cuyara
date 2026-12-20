@@ -10,6 +10,7 @@ import fs from "fs";
 import path from "path";
 import crypto from "crypto";
 import { runFfmpeg } from "../../src/lib/system/ffmpeg-loader.js";
+import { getRuntimeTempDir } from "../../src/lib/system/runtime-env.js";
 
 
 const pluginConfig = {
@@ -68,7 +69,7 @@ async function handler(m, { sock, args, prefix }) {
   }
 
   await m.react("⏳").catch(() => {});
-  const tempDir = path.join(process.cwd(), "storage", "temp");
+  const tempDir = getRuntimeTempDir("tmp");
   fs.mkdirSync(tempDir, { recursive: true });
   const id = crypto.randomBytes(6).toString("hex");
   const inFile = path.join(tempDir, `trim_in_${id}.${isVid ? "mp4" : "ogg"}`);

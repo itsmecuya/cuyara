@@ -7,10 +7,10 @@
 ————–· 「 YT : @ITSME-CUYA 」·–————
  */
 import fs from 'fs'
-import os from 'os'
 import path from 'path'
 import { runFfmpeg } from '../../src/lib/system/ffmpeg-loader.js'
 import { processImageWithFfmpeg } from '../../src/lib/system/image-processor.js'
+import { getRuntimeTempDir } from '../../src/lib/system/runtime-env.js'
 
 const pluginConfig = {
     name: "compressvid",
@@ -56,7 +56,9 @@ async function compressVideoBuffer(buffer, mode = 'auto') {
     ultra: { scale: 480, crf: '33', ab: '64k' }
   };
   const cfg = presets[mode] || presets.auto;
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'elysia-cvid-'));
+  const tempRoot = getRuntimeTempDir('tmp');
+  fs.mkdirSync(tempRoot, { recursive: true });
+  const tmpDir = fs.mkdtempSync(path.join(tempRoot, 'elysia-cvid-'));
   const inFile = path.join(tmpDir, 'in.mp4');
   const outFile = path.join(tmpDir, 'out.mp4');
   try {

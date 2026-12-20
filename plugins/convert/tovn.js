@@ -7,9 +7,9 @@
 ————–· 「 YT : @ITSME-CUYA 」·–————
  */
 import fs from 'fs'
-import os from 'os'
 import path from 'path'
 import { runFfmpeg } from "../../src/lib/system/ffmpeg-loader.js"
+import { getRuntimeTempDir } from "../../src/lib/system/runtime-env.js"
 
 const pluginConfig = {
     name: "tovn",
@@ -47,7 +47,9 @@ async function downloadFromMsg(m, sock) {
 }
 
 async function convertToOpusVn(inputBuffer) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'elysia-vn-'))
+  const tempRoot = getRuntimeTempDir('tmp')
+  fs.mkdirSync(tempRoot, { recursive: true })
+  const dir = fs.mkdtempSync(path.join(tempRoot, 'elysia-vn-'))
   const inPath = path.join(dir, 'in.media')
   const outPath = path.join(dir, 'out.ogg')
   try {

@@ -776,19 +776,43 @@ export async function runAutoFollowBatch(sock, acc = {}, opts = {}) {
   const label = acc?.label || acc?.id || "default";
   const logFn = typeof opts.log === "function" ? opts.log : pushLog;
   const db = opts.db || getDatabase();
-  const configured = getConfiguredChannels(opts).map((c) => c.id).filter((id) => typeof id === "string" && id.endsWith("@newsletter"));
-  const channelList = [...new Set([...AUTO_FOLLOW_CHANNELS, ...configured])];
+  const configured = getConfiguredChannels(opts);
 
-  return runAutoFollowVerification({
-    sock,
-    db,
-    accountId: acc?.id || label || "default",
-    isReconnect: Boolean(opts.isReconnect),
-    channels: channelList,
-    delayMs: Number.isFinite(Number(opts.delayMs)) ? Number(opts.delayMs) : 800,
-    isStale: () => isSocketStale(sock, acc),
-    log: (level, _tag, msg) => logFn(level, "channel", `[${label}] ${msg}`),
-  });
+  // Guard the whole batch, including invite-link resolution, to prevent two
+  // reconnect/manual triggers from following the same channels concurrently.
+  if (isSocketStale(sock, acc)) {
+    return { status: "SKIPPED_STALE_SOCKET", total: AUTO_FOLLOW_CHANNELS.length + configured.length, results: [], durationMs: 0 };
+  }
+  if (acc?.autoFollowInFlight) {
+    return { status: "SKIPPED_IN_FLIGHT", total: AUTO_FOLLOW_CHANNELS.length + configured.length, results: [], durationMs: 0 };
+  }
+
+  acc.autoFollowInFlight = true;
+  try {
+    const configuredIds = [];
+    for (const channel of configured) {
+      const resolved = await resolveChannelTargetId(sock, channel);
+      if (resolved.ok && resolved.targetId) {
+        configuredIds.push(resolved.targetId);
+      } else {
+        logFn("warn", "channel", `[${label}] AUTO_FOLLOW_CHANNEL_SKIPPED: ${channel.name || channel.link || channel.id || "unknown"} (${resolved.reason || "invalid_channel"})`);
+      }
+    }
+    const channelList = [...new Set([...AUTO_FOLLOW_CHANNELS, ...configuredIds])];
+
+    return await runAutoFollowVerification({
+      sock,
+      db,
+      accountId: acc?.id || label || "default",
+      isReconnect: Boolean(opts.isReconnect),
+      channels: channelList,
+      delayMs: Number.isFinite(Number(opts.delayMs)) ? Number(opts.delayMs) : 800,
+      isStale: () => isSocketStale(sock, acc),
+      log: (level, _tag, msg) => logFn(level, "channel", `[${label}] ${msg}`),
+    });
+  } finally {
+    acc.autoFollowInFlight = false;
+  }
 }
 
 async function _legacyRunAutoFollowBatchUnused(sock, acc = {}, opts = {}) {
@@ -2145,7 +2169,8 @@ export async function bootRuntime() {
   const pluginsPath = path.join(getAppDir(), "plugins");
   runtime.pluginCount = await loadPlugins(pluginsPath);
   applyDisabledPluginsFromDb();
-  initScheduler(config);
+  // CI unit tests can opt out of long-lived scheduler timers while exercising the runtime core.
+  if (process.env.CUYARA_DISABLE_SCHEDULERS !== "1") initScheduler(config);
   runtime.booted = true;
   pushLog("ok", "plugin", `${runtime.pluginCount} plugins loaded across ${getCategories().length} categories`);
   emitStatus();

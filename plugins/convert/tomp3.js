@@ -7,9 +7,9 @@
 ————–· 「 YT : @ITSME-CUYA 」·–————
  */
 import fs from 'fs'
-import os from 'os'
 import path from 'path'
 import { runFfmpeg } from '../../src/lib/system/ffmpeg-loader.js'
+import { getRuntimeTempDir } from '../../src/lib/system/runtime-env.js'
 
 const pluginConfig = {
     name: "tomp3",
@@ -47,7 +47,9 @@ async function downloadFromMsg(m, sock) {
 }
 
 async function convertToMp3Buffer(inputBuffer) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'elysia-mp3-'));
+  const tempRoot = getRuntimeTempDir('tmp');
+  fs.mkdirSync(tempRoot, { recursive: true });
+  const dir = fs.mkdtempSync(path.join(tempRoot, 'elysia-mp3-'));
   const inPath = path.join(dir, 'in.media');
   const outPath = path.join(dir, 'out.mp3');
   try {

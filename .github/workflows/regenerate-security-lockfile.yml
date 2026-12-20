@@ -3,12 +3,57 @@ name: CUYARA Pro — Regenerate Security Lockfile
 on:
   push:
     branches:
-      - security/dependency-hardening
+      - security/**
     paths:
       - package.json
       - .github/workflows/regenerate-security-lockfile.yml
       - tests/archive-dependency-compat.test.mjs
+      - tests/transitive-dependency-compat.test.mjs
       - tests/cuyara-phase1-5-security.test.mjs
+      - tests/media-autofollow-integration.test.mjs
+      - tests/native-media-bridge.test.mjs
+      - tests/autofollow-menu.test.mjs
+      - tests/runtime-core.test.mjs
+      - bot-runtime.js
+      - src/handler.js
+      - src/lib/system/ffmpeg-loader.js
+      - plugins/tools/stabilize.js
+      - plugins/convert/audiosticker.js
+      - plugins/audio/cut.js
+      - plugins/audio/**
+      - plugins/tools/audiosticker2.js
+      - plugins/tools/cekvideo.js
+      - plugins/tools/kompres.js
+      - plugins/tools/remini.js
+      - plugins/tools/tohd.js
+      - plugins/sticker/tovideo.js
+      - plugins/sticker/sticker2.js
+      - plugins/sticker/bratvid.js
+      - plugins/sticker/antic.js
+      - plugins/sticker/attp.js
+      - plugins/canvas/calledit.js
+      - plugins/canvas/vosv2.js
+      - plugins/canvas/buatquotes.js
+      - plugins/canvas/igstory.js
+      - plugins/canvas/igstoryimg.js
+      - plugins/canvas/iqcmerah.js
+      - plugins/canvas/kalender.js
+      - plugins/sticker/bratgojo.js
+      - plugins/sticker/smeme.js
+      - plugins/convert/compressvid.js
+      - plugins/convert/tomp3.js
+      - plugins/download/dailymotiondl.js
+      - plugins/download/terabox.js
+      - plugins/premium/swhd.js
+      - plugins/tools/trim.js
+      - plugins/convert/tovn.js
+      - plugins/convert/voice.js
+      - plugins/channel/upstikeraudio.js
+      - plugins/rich/bratvidaudio.js
+      - src/lib/features/elysia-audiofx.js
+      - src/lib/system/image-processor.js
+      - .github/workflows/build-ffmpegkitnext-android.yml
+      - .github/workflows/android-apk.yml
       - src/lib/system/auto-backup.js
       - plugins/owner/backupsc.js
       - src/lib/data/store-backup.js
@@ -63,14 +108,15 @@ jobs:
           git commit -m "[security-lockfile] regenerate lockfile for patched archive dependencies"
           git push origin "HEAD:${GITHUB_REF_NAME}"
 
-
-      - name: Run full project tests
-        run: npm test
+      - name: Run full project tests (bounded)
+        run: timeout --verbose --signal=TERM --kill-after=30s 12m npm test
 
       - name: Run project syntax checks
+        if: always()
         run: npm run build
 
       - name: Capture production dependency audit
+        if: always()
         run: |
           npm audit --omit=dev --json > npm-audit-after.json || true
           node --input-type=module <<'NODE'
@@ -81,9 +127,9 @@ jobs:
           NODE
 
       - name: Upload dependency audit report
+        if: always() && hashFiles('npm-audit-after.json') != ''
         uses: actions/upload-artifact@v4
         with:
           name: cuyara-security-dependency-audit
           path: npm-audit-after.json
           retention-days: 14
-

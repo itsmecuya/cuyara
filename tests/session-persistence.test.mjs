@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { Boom } from "@hapi/boom";
+import { initDatabase } from "../src/lib/data/database.js";
 
 const ISOLATED_STORAGE = fs.mkdtempSync(path.join(os.tmpdir(), "cuyara-sess-suite-"));
 process.env.CUYARA_STORAGE_DIR = ISOLATED_STORAGE;
@@ -229,6 +230,7 @@ test("Corrupt creds.json recovers from .bak, and corrupt without backup is never
 });
 
 test("Isolated runtime: stopAccount preserves creds, logoutAccount quarantines, refresh logs BROWSER_REFRESH_DETECTED", async () => {
+  await initDatabase(path.join(ISOLATED_STORAGE, "database"));
   const sessionDir = path.join(ISOLATED_STORAGE, "session");
   const store = useCompactAuthState(sessionDir);
   store.state.creds.registered = true;

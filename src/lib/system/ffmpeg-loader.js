@@ -13,10 +13,50 @@ import fs from "node:fs";
 import path from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
+import { NativeDependencyError } from "./sharp-loader.js";
 import { executeNativeFfmpeg, isNativeMediaBridgeConfigured } from "./native-media-bridge.js";
 
 const execFileAsync = promisify(execFile);
-import { NativeDependencyError } from "./sharp-loader.js";
+
+const X264_ONLY_OPTIONS = new Set(["-preset", "-crf", "-tune", "-x264-params", "-x264opts"]);
+
+export function prepareAndroidFfmpegArgs(argumentsList) {
+  const result = [];
+  let hasVideoBitrate = false;
+  for (let i = 0; i < argumentsList.length; i += 1) {
+    const arg = argumentsList[i];
+    if (X264_ONLY_OPTIONS.has(arg)) {
+      i += 1;
+      continue;
+    }
+    if (arg === "-b:v" || arg === "-b") hasVideoBitrate = true;
+    result.push(arg === "libx264" ? "h264_mediacodec" : arg);
+  }
+  if (result.includes("h264_mediacodec") && !hasVideoBitrate) {
+    const codecIndex = result.indexOf("h264_mediacodec");
+    result.splice(codecIndex + 1, 0, "-b:v", "2M");
+  }
+  return result;
+}
+
+export function prepareAndroidMpeg4FallbackArgs(argumentsList) {
+  const result = argumentsList.map((arg) => arg === "h264_mediacodec" ? "mpeg4" : arg);
+  if (!result.includes("-b:v") && !result.includes("-b")) {
+    const codecIndex = result.indexOf("mpeg4");
+    if (codecIndex >= 0) result.splice(codecIndex + 1, 0, "-b:v", "2M");
+  }
+  return result;
+}
+
+function isAndroidHardwareEncoderUnavailable(error) {
+  const detail = [
+    error?.message,
+    error?.session?.error,
+    error?.session?.output,
+    error?.session?.stderr,
+  ].filter(Boolean).join("\\n");
+  return /unknown encoder|no such encoder|encoder.{0,40}(not found|unavailable)|mediacodec.{0,80}(not found|unavailable|failed|error)|failed to create.{0,30}encoder|error while opening encoder/i.test(detail);
+}
 
 let cachedResult = null;
 let lastError = null;
@@ -118,38 +158,6 @@ export async function resolveFfmpegInfo() {
   }
 }
 
-/**
- * Execute FFmpeg argument arrays through the Android FFmpegKitNext bridge,
- * or through a lazily resolved desktop binary. No shell is involved.
- */
-export async function runFfmpeg(argumentsList, { timeoutMs = 10 * 60 * 1000, maxBuffer = 32 * 1024 * 1024 } = {}) {
-  if (!Array.isArray(argumentsList) || argumentsList.length === 0 || argumentsList.some((arg) => typeof arg !== "string")) {
-    throw new TypeError("FFmpeg arguments harus berupa array string yang tidak kosong.");
-  }
-
-  if (isNativeMediaBridgeConfigured()) {
-    const result = await executeNativeFfmpeg(argumentsList, { timeoutMs });
-    return {
-      stdout: String(result.stdout || ""),
-      stderr: String(result.stderr || result.output || ""),
-      code: 0,
-      signal: null,
-      native: true,
-    };
-  }
-
-  if (process.platform === "android") {
-    throw new NativeDependencyError(
-      "ffmpeg",
-      "Native FFmpegKitNext bridge belum tersedia pada runtime Android ini.",
-    );
-  }
-
-  const binaryPath = await requireFfmpegPath();
-  const result = await execFileAsync(binaryPath, argumentsList, { timeout: timeoutMs, maxBuffer });
-  return { ...result, code: 0, signal: null, native: false };
-}
-
 /** Lazily resolve FFmpeg path string or null if unavailable. */
 export async function resolveFfmpegPath() {
   const info = await resolveFfmpegInfo();
@@ -193,5 +201,66 @@ export function getFfmpegDiagnostics() {
     disabledByEnv: isDisabledByEnv(),
     available: cachedResult ? true : lastError ? false : null,
     error: lastError ? lastError.message : null,
+  };
+}
+
+/**
+ * Run FFmpeg through the authenticated Android FFmpegKitNext bridge or a
+ * lazily-resolved desktop binary. Never invoke a shell or desktop binary on
+ * Android. The return shape is compatible with execFile's stdout/stderr use.
+ */
+export async function runFfmpeg(argumentsList, {
+  timeoutMs = 10 * 60 * 1000,
+  maxBuffer = 32 * 1024 * 1024,
+} = {}) {
+  if (!Array.isArray(argumentsList) || argumentsList.length === 0 ||
+      argumentsList.some((arg) => typeof arg !== "string")) {
+    throw new TypeError("FFmpeg arguments harus berupa array string yang tidak kosong.");
+  }
+
+  if (isNativeMediaBridgeConfigured()) {
+    let nativeArgs = argumentsList;
+    let result;
+    if (argumentsList.includes("libx264")) {
+      nativeArgs = prepareAndroidFfmpegArgs(argumentsList);
+      try {
+        result = await executeNativeFfmpeg(nativeArgs, { timeoutMs });
+      } catch (error) {
+        if (!isAndroidHardwareEncoderUnavailable(error)) throw error;
+        const fallbackArgs = prepareAndroidMpeg4FallbackArgs(nativeArgs);
+        result = await executeNativeFfmpeg(fallbackArgs, { timeoutMs });
+      }
+    } else {
+      result = await executeNativeFfmpeg(nativeArgs, { timeoutMs });
+    }
+    return {
+      stdout: String(result.stdout || ""),
+      stderr: String(result.stderr || result.output || ""),
+      code: 0,
+      signal: null,
+      native: true,
+      sessionId: result.sessionId ?? null,
+    };
+  }
+
+  if (process.platform === "android") {
+    throw new NativeDependencyError(
+      "ffmpeg",
+      "FFmpegKitNext Native Media Bridge belum tersedia pada runtime Android ini.",
+    );
+  }
+
+  const binaryPath = await requireFfmpegPath();
+  const result = await execFileAsync(binaryPath, argumentsList, {
+    timeout: timeoutMs,
+    maxBuffer,
+    windowsHide: true,
+  });
+  return {
+    stdout: String(result.stdout || ""),
+    stderr: String(result.stderr || ""),
+    code: 0,
+    signal: null,
+    native: false,
   };
 }

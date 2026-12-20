@@ -9,6 +9,7 @@
 import { ElysiaRuntime } from '../../src/lib/system/bridge.js'
 import { unlinkSync, readFileSync, writeFileSync, existsSync, mkdirSync } from 'fs'
 import { runFfmpeg } from '../../src/lib/system/ffmpeg-loader.js'
+import { getRuntimeTempDir } from '../../src/lib/system/runtime-env.js'
 
 const pluginConfig = {
     name: "cut",
@@ -49,13 +50,14 @@ const TIME_REGEX = /^(\d{1,2}:)?[0-5]?\d:[0-5]\d(\.\d+)?$|^\d+(\.\d+)?$/
           const startPos = args[0].trim()
           const duration = args[1].trim()
 
-          let tmpDir = join(process.cwd(), 'database', 'tmp')
+          const tmpDir = getRuntimeTempDir('tmp')
           if (!existsSync(tmpDir)) mkdirSync(tmpDir, { recursive: true })
 
           let getRandom = (ext) => `${Date.now()}_${Math.floor(Math.random() * 10000)}${ext}`
           let inputPath = join(tmpDir, getRandom('.mp3'))
           let outputPath = join(tmpDir, getRandom('.mp3'))
 
+          let ownsInputPath = false
           let media = null
           if (typeof q.download === 'function') {
               media = await q.download().catch(() => null)
@@ -74,12 +76,13 @@ const TIME_REGEX = /^(\d{1,2}:)?[0-5]?\d:[0-5]\d(\.\d+)?$|^\d+(\.\d+)?$/
               inputPath = media
           } else if (Buffer.isBuffer(media)) {
               writeFileSync(inputPath, media)
+              ownsInputPath = true
           } else {
               return (reply || m.reply)('❌ Gagal mengunduh audio.')
           }
 
           const cleanup = () => {
-              try { if (existsSync(inputPath)) unlinkSync(inputPath) } catch {}
+              try { if (ownsInputPath && existsSync(inputPath)) unlinkSync(inputPath) } catch {}
               try { if (existsSync(outputPath)) unlinkSync(outputPath) } catch {}
           }
 

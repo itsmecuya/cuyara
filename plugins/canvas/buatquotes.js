@@ -7,6 +7,7 @@
 ————–· 「 YT : @ITSME-CUYA 」·–————
  */
 import { createCanvas, loadImage, GlobalFonts } from '@napi-rs/canvas';
+import { getRuntimeTempDir } from '../../src/lib/system/runtime-env.js';
 import { writeFile, mkdir } from 'node:fs/promises';
 import { existsSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
@@ -325,7 +326,7 @@ async function handler(m, { sock, text }) {
             finalName = '- ' + finalName;
         }
 
-        const tempDir = join(process.cwd(), 'temp');
+        const tempDir = getRuntimeTempDir('tmp');
         if (!existsSync(tempDir)) await mkdir(tempDir, { recursive: true });
 
         const outPath = join(tempDir, `quoteanime_${Date.now()}.png`);

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { runFfmpeg } from "../src/lib/system/ffmpeg-loader.js";
+import { runFfmpeg, prepareAndroidFfmpegArgs, prepareAndroidMpeg4FallbackArgs } from "../src/lib/system/ffmpeg-loader.js";
 
 import {
   executeNativeFfmpeg,
@@ -280,7 +280,7 @@ test("additional image commands avoid Sharp and use the shared FFmpeg image adap
     "plugins/convert/audiosticker.js"
   ]) {
     const source = fs.readFileSync(file, "utf8");
-    assert.match(source, /processImageWithFfmpeg|probeImageWithFfmpeg/);
+    assert.match(source, /processImageWithFfmpeg|probeImageWithFfmpeg|convertImageToWebp/);
     assert.doesNotMatch(source, /from ["']sharp["']|require\(["']sharp["']\)/);
   }
 });
@@ -403,4 +403,196 @@ test("callmp3 remains callable and reports the native WebRTC runtime requirement
   assert.match(source, /adapter WebRTC native belum tersedia/i);
   assert.match(source, /Plugin tetap terdaftar dan dapat dipanggil/i);
   assert.doesNotMatch(source, /tambahkan `@roamhq\/wrtc` di tab/);
+});
+
+test("audiosticker2 uses app-private temp storage and FFmpeg libwebp without Sharp", async () => {
+  const fs = await import("node:fs");
+  const source = fs.readFileSync("plugins/tools/audiosticker2.js", "utf8");
+  assert.match(source, /getRuntimeTempDir\("tmp"\)/);
+  assert.match(source, /runFfmpeg/);
+  assert.doesNotMatch(source, /os\.tmpdir\(\)|import\(["']sharp["']\)|from ["']sharp["']/);
+  const workflow = fs.readFileSync(".github/workflows/build-ffmpegkitnext-android.yml", "utf8");
+  assert.match(workflow, /--enable-lib-libwebp/);
+  assert.match(workflow, /--enable-lib-lame/);
+  assert.match(workflow, /--enable-lib-opus/);
+  assert.match(workflow, /--enable-lib-android-media-codec/);
+  assert.match(workflow, /complete ABI matrix/);
+  assert.doesNotMatch(workflow, /--arch=arm64-v8a/);
+});
+
+test("audio cut uses app-private temp storage and does not delete externally downloaded input", async () => {
+  const fs = await import("node:fs");
+  const source = fs.readFileSync("plugins/audio/cut.js", "utf8");
+  assert.match(source, /getRuntimeTempDir\('tmp'\)/);
+  assert.match(source, /ownsInputPath/);
+  assert.match(source, /ownsInputPath && existsSync\(inputPath\)/);
+  assert.doesNotMatch(source, /process\.cwd\(\).*database.*tmp/);
+});
+
+test("Android media plugins keep temporary files under the app-private runtime directory", async () => {
+  const fs = await import("node:fs");
+  const cases = [
+    ["plugins/tools/trim.js", /getRuntimeTempDir\("tmp"\)/],
+    ["plugins/convert/tovn.js", /getRuntimeTempDir\('tmp'\)/],
+    ["plugins/convert/voice.js", /getRuntimeTempDir\('tmp'\)/],
+    ["plugins/channel/upstikeraudio.js", /getRuntimeTempDir\("tmp"\)/],
+    ["plugins/rich/bratvidaudio.js", /getRuntimeTempDir\("tmp"\)/],
+    ["src/lib/features/elysia-audiofx.js", /getRuntimeTempDir\("tmp"\)/],
+    ["src/lib/system/image-processor.js", /getRuntimeTempDir\("tmp"\)/],
+  ];
+  for (const [file, expected] of cases) {
+    const source = fs.readFileSync(file, "utf8");
+    assert.match(source, expected, file);
+    assert.doesNotMatch(source, /os\.tmpdir\(\)|process\.cwd\(\).*storage.*temp/, file);
+  }
+});
+
+test("video stabilizer supports FFmpeg built-in deshake when GPL vid.stab is absent", async () => {
+  const fs = await import("node:fs");
+  const source = fs.readFileSync("plugins/tools/stabilize.js", "utf8");
+  assert.match(source, /const hasVidstab/);
+  assert.match(source, /const hasDeshake = \/deshake\//);
+  assert.match(source, /deshake=rx=/);
+  assert.match(source, /stabilizationMethod/);
+  assert.doesNotMatch(source, /filter vid\.stab; fitur stabilisasi belum didukung/);
+});
+
+test("all audio-effect plugins use the shared native FFmpeg runner and private temp storage", async () => {
+  const fs = await import("node:fs");
+  const files = fs.readdirSync("plugins/audio").filter((name) => name.endsWith(".js"));
+  assert.ok(files.length >= 20, "expected the full audio effect plugin family");
+  for (const name of files) {
+    const source = fs.readFileSync(`plugins/audio/${name}`, "utf8");
+    assert.match(source, /runFfmpeg/, name);
+    assert.match(source, /getRuntimeTempDir\('tmp'\)/, name);
+    assert.doesNotMatch(source, /child_process|exec\s*\(|process\.cwd\(\).*database.*tmp/, name);
+  }
+});
+
+test("video metadata inspection uses FFmpegKit instead of desktop ffprobe", async () => {
+  const fs = await import("node:fs");
+  const source = fs.readFileSync("plugins/tools/cekvideo.js", "utf8");
+  assert.match(source, /runFfmpeg/);
+  assert.match(source, /getRuntimeTempDir\('tmp'\)/);
+  assert.doesNotMatch(source, /node:child_process|ffprobe|execPromise|os\.tmpdir\(\)/);
+});
+
+test("remaining sticker and download media tools use app-private temporary storage", async () => {
+  const fs = await import("node:fs");
+  const cases = [
+    ["plugins/sticker/tovideo.js", /getRuntimeTempDir\("tmp"\)/],
+    ["plugins/sticker/sticker2.js", /getRuntimeTempDir\("tmp"\)/],
+    ["plugins/sticker/bratvid.js", /getRuntimeTempDir\('tmp'\)/],
+    ["plugins/sticker/bratgojo.js", /getRuntimeTempDir\("tmp"\)/],
+    ["plugins/sticker/smeme.js", /getRuntimeTempDir\("tmp"\)/],
+    ["plugins/convert/compressvid.js", /getRuntimeTempDir\('tmp'\)/],
+    ["plugins/tools/remini.js", /getRuntimeTempDir\('tmp'\)/],
+    ["plugins/tools/kompres.js", /getRuntimeTempDir\("tmp"\)/],
+    ["plugins/tools/tohd.js", /getRuntimeTempDir\('tmp'\)/],
+    ["plugins/premium/swhd.js", /getRuntimeTempDir\("tmp"\)/],
+    ["plugins/download/dailymotiondl.js", /getRuntimeTempDir\('tmp'\)/],
+    ["plugins/download/terabox.js", /getRuntimeTempDir\('tmp'\)/],
+    ["plugins/convert/tomp3.js", /getRuntimeTempDir\('tmp'\)/],
+    ["plugins/canvas/igstory.js", /getRuntimeTempDir\('tmp'\)/],
+    ["plugins/canvas/buatquotes.js", /getRuntimeTempDir\('tmp'\)/],
+    ["plugins/canvas/igstoryimg.js", /getRuntimeTempDir\('tmp'\)/],
+    ["plugins/canvas/iqcmerah.js", /getRuntimeTempDir\('tmp'\)/],
+    ["plugins/canvas/kalender.js", /getRuntimeTempDir\("tmp"\)/],
+  ];
+  for (const [file, expected] of cases) {
+    const source = fs.readFileSync(file, "utf8");
+    assert.match(source, expected, file);
+    assert.doesNotMatch(source, /os\.tmpdir\(\)|process\.cwd\(\).*storage.*temp/, file);
+  }
+});
+
+test("sticker pack and ATTP image paths use Android Canvas and native FFmpeg", async () => {
+  const fs = await import("node:fs");
+  const antic = fs.readFileSync("plugins/sticker/antic.js", "utf8");
+  assert.match(antic, /@napi-rs\/canvas/);
+  assert.doesNotMatch(antic, /loadSharp|import\(['"]sharp['"]\)/);
+  const attp = fs.readFileSync("plugins/sticker/attp.js", "utf8");
+  assert.match(attp, /runFfmpeg/);
+  assert.match(attp, /getRuntimeTempDir\('tmp'\)/);
+  assert.doesNotMatch(attp, /child_process|@ffmpeg-installer|execFileAsync|os\.tmpdir\(\)/);
+});
+
+test("Android video encoding uses MediaCodec with a non-GPL MPEG-4 fallback", async () => {
+  const original = [
+    "-y", "-i", "input.mp4",
+    "-c:v", "libx264", "-preset", "fast", "-crf", "22",
+    "-pix_fmt", "yuv420p", "-c:a", "aac", "output.mp4",
+  ];
+  const androidArgs = prepareAndroidFfmpegArgs(original);
+  assert.ok(androidArgs.includes("h264_mediacodec"));
+  assert.ok(androidArgs.includes("-b:v"));
+  assert.ok(androidArgs.includes("2M"));
+  assert.ok(!androidArgs.includes("libx264"));
+  assert.ok(!androidArgs.includes("-preset"));
+  assert.ok(!androidArgs.includes("-crf"));
+
+  const fallbackArgs = prepareAndroidMpeg4FallbackArgs(androidArgs);
+  assert.ok(fallbackArgs.includes("mpeg4"));
+  assert.ok(!fallbackArgs.includes("h264_mediacodec"));
+  assert.ok(fallbackArgs.includes("-pix_fmt"));
+});
+
+test("Canvas plugins render usable fallbacks when optional reference templates are missing", async () => {
+  const fs = await import("node:fs");
+  const calledit = fs.readFileSync("plugins/canvas/calledit.js", "utf8");
+  assert.match(calledit, /drawFallbackCallScreen/);
+  assert.match(calledit, /if \(template\).*else drawFallbackCallScreen/s);
+  assert.doesNotMatch(calledit, /Template belum ada/);
+
+  const vosv2 = fs.readFileSync("plugins/canvas/vosv2.js", "utf8");
+  assert.match(vosv2, /drawFallbackVosv2/);
+  assert.match(vosv2, /getEmojiImage\(part\)\.catch/);
+
+  const attp = fs.readFileSync("plugins/sticker/attp.js", "utf8");
+  assert.match(attp, /src\/assets\/fonts\/Inter-ExtraBold\.otf/);
+  assert.ok(fs.existsSync("src/assets/fonts/Inter-ExtraBold.otf"));
+});
+
+test("Brat animated sticker generation uses native FFmpegKit instead of brat-canvas desktop FFmpeg", async () => {
+  const fs = await import("node:fs");
+  const source = fs.readFileSync("plugins/sticker/bratvid.js", "utf8");
+  assert.match(source, /import\('brat-canvas'\)/);
+  assert.match(source, /runFfmpeg/);
+  assert.match(source, /getRuntimeTempDir\('tmp'\)/);
+  assert.match(source, /frame-%04d\.png/);
+  assert.doesNotMatch(source, /brat-canvas\/video|os\.tmpdir\(\)/);
+});
+
+test("shared FFmpeg runner translates libx264 jobs to MediaCodec before invoking the Android bridge", async () => {
+  const oldPort = process.env.CUYARA_MEDIA_BRIDGE_PORT;
+  const oldToken = process.env.CUYARA_MEDIA_BRIDGE_TOKEN;
+  const originalFetch = globalThis.fetch;
+  process.env.CUYARA_MEDIA_BRIDGE_PORT = "43211";
+  process.env.CUYARA_MEDIA_BRIDGE_TOKEN = "b".repeat(48);
+  const requests = [];
+  globalThis.fetch = async (url, options = {}) => {
+    requests.push({ url: String(url), options });
+    const payload = String(url).includes("/ffmpeg/exec")
+      ? { ok: true, sessionId: 456 }
+      : { ok: true, status: "success", returnCode: 0 };
+    return { ok: true, status: 200, json: async () => payload };
+  };
+  try {
+    await runFfmpeg([
+      "-y", "-i", "input.mp4", "-c:v", "libx264",
+      "-preset", "fast", "-crf", "22", "-pix_fmt", "yuv420p", "output.mp4",
+    ], { timeoutMs: 2000, maxBuffer: 1024 });
+    const forwarded = JSON.parse(requests[0].options.body).arguments;
+    assert.ok(forwarded.includes("h264_mediacodec"));
+    assert.ok(forwarded.includes("-b:v"));
+    assert.ok(!forwarded.includes("libx264"));
+    assert.ok(!forwarded.includes("-preset"));
+    assert.ok(!forwarded.includes("-crf"));
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (oldPort === undefined) delete process.env.CUYARA_MEDIA_BRIDGE_PORT;
+    else process.env.CUYARA_MEDIA_BRIDGE_PORT = oldPort;
+    if (oldToken === undefined) delete process.env.CUYARA_MEDIA_BRIDGE_TOKEN;
+    else process.env.CUYARA_MEDIA_BRIDGE_TOKEN = oldToken;
+  }
 });

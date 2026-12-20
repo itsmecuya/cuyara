@@ -7,6 +7,7 @@
 ————–· 「 YT : @ITSME-CUYA 」·–————
  */
 import { createCanvas, GlobalFonts } from "@napi-rs/canvas";
+import { getRuntimeTempDir } from "../../src/lib/system/runtime-env.js";
 import fs from "fs";
 import path from "path";
 import https from "https";
@@ -579,7 +580,7 @@ async function handler(m, { sock, text }) {
         await pastikanFontTersedia();
         daftarkanFont();
 
-        const tempDir = path.join(process.cwd(), 'temp');
+        const tempDir = getRuntimeTempDir("tmp");
         if (!fs.existsSync(tempDir)) fs.mkdirSync(tempDir, { recursive: true });
 
         const outputPath = path.join(tempDir, `kalender_${mode}_${Date.now()}.png`);
