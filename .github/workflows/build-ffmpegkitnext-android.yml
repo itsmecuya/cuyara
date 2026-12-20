@@ -12,7 +12,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ffmpegkitnext-android-arm64
+  group: ffmpegkitnext-android-full-abi-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
