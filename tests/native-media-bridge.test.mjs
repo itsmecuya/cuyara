@@ -284,3 +284,21 @@ test("additional image commands avoid Sharp and use the shared FFmpeg image adap
     assert.doesNotMatch(source, /from ["']sharp["']|require\(["']sharp["']\)/);
   }
 });
+
+test("additional video and audio tools use the shared FFmpeg runner", async () => {
+  const fs = await import("node:fs");
+  for (const file of [
+    "plugins/tools/kompres.js",
+    "plugins/convert/compressvid.js",
+    "plugins/convert/tomp3.js",
+    "plugins/owner/callmp3.js",
+    "plugins/premium/swhdv2.js",
+    "plugins/sticker/tovideo.js",
+    "plugins/tools/audiosticker2.js",
+    "plugins/sticker/sticker2.js"
+  ]) {
+    const source = fs.readFileSync(file, "utf8");
+    assert.match(source, /runFfmpeg/);
+    assert.doesNotMatch(source, /@ffmpeg-installer\\/ffmpeg|execFileAsync|FFMPEG_BIN|child_process|spawn\\s*\\(/);
+  }
+});
