@@ -1,0 +1,224 @@
+name: CUYARA Pro — Fetch Prebuilt libnode.so (arm64-v8a)
+
+# Pengganti build Node.js dari source (build-node-android-arm64.yml).
+# Mengunduh libnode.so prebuilt dari rilis nodejs-mobile, memvalidasi ELF/16 KB/simbol node::Start,
+# mengompilasi JNI bridge CUYARA, lalu mengunggah artifact "cuyara-libnode-android-arm64"
+# dengan layout yang sama seperti workflow lama, sehingga android-apk.yml bisa memakainya
+# lewat input libnode_run_id tanpa perubahan.
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Tag rilis digidem/nodejs-mobile (rilis immutable, aman di-pin)"
+        required: false
+        type: string
+        default: "v24.20.0-0"
+      expected_sha256:
+        description: "Opsional: SHA-256 zip Android yang di-pin (kosong = hanya dicetak di summary)"
+        required: false
+        type: string
+        default: ""
+      ndk_version:
+        description: "Pinned Android NDK (r27c = 27.2.12479018)"
+        required: false
+        type: string
+        default: "27.2.12479018"
+      api_level:
+        description: "Android API level (minSdk)"
+        required: false
+        type: string
+        default: "26"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fetch-libnode-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  fetch-libnode:
+    name: Fetch + validate libnode.so (arm64-v8a)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      RELEASE_TAG: ${{ inputs.release_tag || 'v24.20.0-0' }}
+      EXPECTED_SHA256: ${{ inputs.expected_sha256 || '' }}
+      NDK_VERSION: ${{ inputs.ndk_version || '27.2.12479018' }}
+      API_LEVEL: ${{ inputs.api_level || '26' }}
+      DST: android-setup/native/prebuilt/arm64-v8a
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Guard — CMakeLists.txt harus memakai C++20 (header Node 24 / V8 13.6)
+        run: |
+          if ! grep -Eq 'set\(CMAKE_CXX_STANDARD 20\)' android-setup/native/CMakeLists.txt; then
+            echo "::error::android-setup/native/CMakeLists.txt masih bukan C++20. Terapkan CMakeLists.txt yang sudah dipatch (CMAKE_CXX_STANDARD 20) lalu commit."
+            exit 1
+          fi
+
+      - name: Install host tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ninja-build file unzip ca-certificates
+
+      - name: Setup Java 17 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "17"
+
+      - name: Setup Android SDK (platform-tools)
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools"
+
+      - name: Cache pinned Android NDK & CMake 3.22.1
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ env.ANDROID_HOME }}/ndk/${{ env.NDK_VERSION }}
+            ${{ env.ANDROID_HOME }}/cmake/3.22.1
+          key: android-ndk-${{ runner.os }}-${{ env.NDK_VERSION }}-cmake-3.22.1
+
+      - name: Install pinned NDK & CMake 3.22.1 (if not cached)
+        run: |
+          if [ ! -d "${ANDROID_HOME}/ndk/${NDK_VERSION}/toolchains/llvm/prebuilt/linux-x86_64" ] || [ ! -x "${ANDROID_HOME}/cmake/3.22.1/bin/cmake" ]; then
+            yes | sdkmanager --licenses >/dev/null || true
+            sdkmanager "ndk;${NDK_VERSION}" "cmake;3.22.1"
+          else
+            echo "Menggunakan NDK ${NDK_VERSION} dan CMake 3.22.1 dari cache."
+          fi
+          echo "ANDROID_NDK_HOME=${ANDROID_HOME}/ndk/${NDK_VERSION}" >> "$GITHUB_ENV"
+          echo "CMAKE_BIN=${ANDROID_HOME}/cmake/3.22.1/bin/cmake" >> "$GITHUB_ENV"
+
+      - name: Download prebuilt nodejs-mobile (Android)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          VER="${RELEASE_TAG#v}"
+          ASSET="nodejs-mobile-android-${VER}.zip"
+          mkdir -p /tmp/nm
+          cd /tmp/nm
+          gh release download "$RELEASE_TAG" -R digidem/nodejs-mobile -p "$ASSET"
+          ls -l "$ASSET"
+          sha256sum "$ASSET" | tee zip.sha256
+          if [ -n "$EXPECTED_SHA256" ]; then
+            echo "${EXPECTED_SHA256}  ${ASSET}" | sha256sum -c -
+          fi
+          unzip -q "$ASSET" -d extracted
+          echo "=== Isi zip (maks 120 entri) ==="
+          find extracted | head -n 120
+
+      - name: Layout prebuilt (libnode.so + headers) sesuai CMakeLists
+        run: |
+          set -euo pipefail
+          rm -rf "$DST"
+          mkdir -p "$DST/include/node"
+
+          SO_SRC="$(find /tmp/nm/extracted -type f -name libnode.so -path '*arm64-v8a*' | head -n 1)"
+          if [ -z "$SO_SRC" ]; then
+            echo "::error::libnode.so arm64-v8a tidak ditemukan di zip. Struktur zip dicetak di step sebelumnya."
+            exit 1
+          fi
+          NODE_H="$(find /tmp/nm/extracted -type f -name node.h | head -n 1)"
+          if [ -z "$NODE_H" ]; then
+            echo "::error::node.h tidak ditemukan di zip."
+            exit 1
+          fi
+
+          cp "$SO_SRC" "$DST/libnode.so"
+          cp -r "$(dirname "$NODE_H")"/. "$DST/include/node/"
+          test -f "$DST/include/node/v8.h" || { echo "::error::v8.h tidak berada di folder yang sama dengan node.h; layout header tidak sesuai CMakeLists."; exit 1; }
+
+          LIBCXX_SRC="$(find /tmp/nm/extracted -type f -name 'libc++_shared.so' -path '*arm64-v8a*' | head -n 1 || true)"
+          if [ -n "$LIBCXX_SRC" ]; then
+            cp "$LIBCXX_SRC" "$DST/libc++_shared.so"
+          fi
+          echo "SO_SRC=$SO_SRC"
+          echo "NODE_H=$NODE_H"
+          ls -lh "$DST"
+
+      - name: Validate libnode.so (AArch64, 16 KB, node::Start, NEEDED)
+        run: |
+          set -euo pipefail
+          LLVM="${ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          SO="$DST/libnode.so"
+
+          file "$SO"
+          "$LLVM/llvm-readelf" -h "$SO" | grep -q 'AArch64' || { echo "::error::libnode.so bukan AArch64"; exit 1; }
+
+          "$LLVM/llvm-readelf" -lW "$SO" | awk '$1 == "LOAD" { print $NF; count++ } END { if (count == 0) exit 1 }' > /tmp/libnode-align.txt
+          while read -r align; do
+            [[ "$align" =~ ^0x[0-9a-fA-F]+$ ]] || { echo "::error::PT_LOAD alignment tidak valid: $align"; exit 1; }
+            (( align >= 0x4000 )) || { echo "::error::PT_LOAD alignment di bawah 16 KB: $align"; exit 1; }
+          done < /tmp/libnode-align.txt
+
+          echo "=== SONAME / NEEDED ==="
+          "$LLVM/llvm-readelf" -d "$SO" | grep -E 'SONAME|NEEDED' || true
+
+          echo "=== node::Start (mangled: _ZN4node5StartEiPPc) ==="
+          "$LLVM/llvm-nm" -D --defined-only "$SO" | grep -E '_ZN4node5StartEiPPc' \
+            || { echo "::error::Simbol node::Start(int, char**) tidak diekspor oleh libnode.so"; exit 1; }
+
+          if "$LLVM/llvm-readelf" -d "$SO" | grep -q 'libc++_shared.so' && [ ! -s "$DST/libc++_shared.so" ]; then
+            echo "libnode.so butuh libc++_shared.so tetapi tidak ada di zip; mengambil dari NDK."
+            cp "${ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so" "$DST/libc++_shared.so"
+          fi
+
+      - name: Compile CUYARA JNI bridge against prebuilt libnode.so
+        run: |
+          set -euo pipefail
+          LLVM="${ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64/bin"
+
+          "${CMAKE_BIN}" \
+            -S android-setup/native \
+            -B /tmp/cuyara-jni-build \
+            -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE="${ANDROID_NDK_HOME}/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a \
+            -DANDROID_PLATFORM=android-${API_LEVEL}
+          "${CMAKE_BIN}" --build /tmp/cuyara-jni-build
+
+          BRIDGE="/tmp/cuyara-jni-build/libcuyara_node_bridge.so"
+          test -s "$BRIDGE"
+          "$LLVM/llvm-readelf" -h "$BRIDGE" | grep -q 'AArch64' || { echo "::error::JNI bridge bukan AArch64"; exit 1; }
+          "$LLVM/llvm-readelf" -lW "$BRIDGE" | awk '$1 == "LOAD" { print $NF; count++ } END { if (count == 0) exit 1 }' > /tmp/bridge-align.txt
+          while read -r align; do
+            [[ "$align" =~ ^0x[0-9a-fA-F]+$ ]] || { echo "::error::Alignment JNI tidak valid: $align"; exit 1; }
+            (( align >= 0x4000 )) || { echo "::error::JNI PT_LOAD alignment di bawah 16 KB: $align"; exit 1; }
+          done < /tmp/bridge-align.txt
+          echo "=== NEEDED (bridge) ==="
+          "$LLVM/llvm-readelf" -d "$BRIDGE" | grep NEEDED || true
+
+          cp "$BRIDGE" "$DST/libcuyara_node_bridge.so"
+
+          # Checksum dengan nama file relatif agar `cd $DST && sha256sum -c` di android-apk.yml lolos.
+          (cd "$DST" && sha256sum libnode.so > libnode.so.sha256 && sha256sum libcuyara_node_bridge.so > libcuyara_node_bridge.so.sha256)
+          (cd "$DST" && sha256sum -c libnode.so.sha256 && sha256sum -c libcuyara_node_bridge.so.sha256)
+
+      - name: Build summary
+        run: |
+          {
+            echo "## CUYARA — prebuilt libnode.so (arm64-v8a)"
+            echo ""
+            echo "- Rilis nodejs-mobile: \`${RELEASE_TAG}\`"
+            echo "- SHA-256 zip (pin ke input expected_sha256 untuk run berikutnya): \`$(cut -d' ' -f1 /tmp/nm/zip.sha256)\`"
+            echo "- libnode.so: $(du -h "$DST/libnode.so" | cut -f1)"
+            echo "- libcuyara_node_bridge.so: $(du -h "$DST/libcuyara_node_bridge.so" | cut -f1)"
+            echo "- libc++_shared.so: $( [ -s "$DST/libc++_shared.so" ] && du -h "$DST/libc++_shared.so" | cut -f1 || echo 'tidak diperlukan' )"
+            echo ""
+            echo "Gunakan Run ID run ini sebagai input \`libnode_run_id\` pada android-apk.yml."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload libnode.so + JNI bridge artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: cuyara-libnode-android-arm64
+          path: |
+            android-setup/native/prebuilt/arm64-v8a/**
+          retention-days: 30
+          if-no-files-found: error
