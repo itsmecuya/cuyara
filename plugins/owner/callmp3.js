@@ -12,8 +12,7 @@ import { youtube } from "btch-downloader";
 import axios from "axios";
 import fs from "fs";
 import path from "path";
-import { execFile } from "child_process";
-import ffmpegInstaller from "@ffmpeg-installer/ffmpeg";
+import { runFfmpeg } from "../../src/lib/system/ffmpeg-loader.js";
 import { ElysiaRuntime } from "../../src/lib/system/bridge.js";
 
 const makeVoipClient = baileys.makeVoipClient || baileys.default?.makeVoipClient;
@@ -38,18 +37,21 @@ const pluginConfig = {
   isEnabled: true,
 };
 
-function getAudioDurationSec(filePath, fallbackSec = 180) {
-  return new Promise((resolve) => {
-    const ffmpegBin = ffmpegInstaller?.path || "ffmpeg";
-    execFile(ffmpegBin, ["-i", filePath], { timeout: 10000 }, (_err, _stdout, stderr) => {
-      const match = String(stderr || "").match(/Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/);
-      if (match) {
-        const sec = Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3]);
-        if (Number.isFinite(sec) && sec > 0) return resolve(Math.ceil(sec));
-      }
-      resolve(Math.ceil(Number(fallbackSec) || 180));
-    });
-  });
+async function getAudioDurationSec(filePath, fallbackSec = 180) {
+  try {
+    const result = await runFfmpeg([
+      "-hide_banner", "-i", filePath, "-t", "0.001", "-f", "null", "-"
+    ], { timeoutMs: 10000 });
+    const diagnostic = String(result.stderr || result.stdout || "");
+    const match = diagnostic.match(/Duration:\\s*(\\d+):(\\d+):(\\d+(?:\\.\\d+)?)/);
+    if (!match) return fallbackSec;
+    return Math.max(1, Math.ceil(Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3])));
+  } catch (error) {
+    const diagnostic = String(error?.stderr || error?.message || "");
+    const match = diagnostic.match(/Duration:\\s*(\\d+):(\\d+):(\\d+(?:\\.\\d+)?)/);
+    if (!match) return fallbackSec;
+    return Math.max(1, Math.ceil(Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3])));
+  }
 }
 
 async function getYoutubeAudioUrl(videoUrl) {
