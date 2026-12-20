@@ -19,8 +19,8 @@
     "multi-device",
     "plugin"
   ],
-  "author": "CUYARA Automation",
-  "license": "ISC",
+  "author": "SURYA ALFARIZKY (@ITSME.CUYA)",
+  "license": "UNLICENSED",
   "type": "module",
   "engines": {
     "node": ">=22.0.0"
