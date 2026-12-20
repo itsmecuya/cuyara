@@ -31,6 +31,13 @@ on:
       - plugins/sticker/bratvid.js
       - plugins/sticker/antic.js
       - plugins/sticker/attp.js
+      - plugins/canvas/calledit.js
+      - plugins/canvas/vosv2.js
+      - plugins/canvas/buatquotes.js
+      - plugins/canvas/igstory.js
+      - plugins/canvas/igstoryimg.js
+      - plugins/canvas/iqcmerah.js
+      - plugins/canvas/kalender.js
       - plugins/sticker/bratgojo.js
       - plugins/sticker/smeme.js
       - plugins/convert/compressvid.js
