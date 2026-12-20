@@ -6,7 +6,7 @@ export const PLUGIN_PRESETS = {
   all: {
     id: "all",
     name: "Semua Aktif",
-    description: "Mengaktifkan seluruh plugin yang tersedia (kecuali yang berbahaya).",
+    description: "Menampilkan seluruh plugin dan kategori yang tersedia; tidak ada plugin yang dinonaktifkan.",
     categories: null, // null = all
     excludeNames: ["eval", "exec"],
   },
@@ -34,7 +34,7 @@ export const PLUGIN_PRESETS = {
   lite: {
     id: "lite",
     name: "Mode Hemat RAM (Android)",
-    description: "Hanya kategori ringan tanpa canvas/audio/ffmpeg berat agar stabil di HP Android.",
+    description: "Fokus tampilan kategori ringan; kategori media tetap tersedia dan dapat diperintah.",
     categories: ["main", "group", "devtools", "kalkulator", "edukasi", "islami", "quotes", "store", "menfess", "user", "owner"],
     excludeNames: ["eval", "exec"],
   },
