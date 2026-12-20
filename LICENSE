@@ -6,23 +6,17 @@ Owner / Developer: SURYA ALFARIZKY (@ITSME.CUYA)
 Repository: https://github.com/itsmecuya/cuyara
 Reference License Source: https://github.com/itsmecuya/CUYARA-CORE
 
-STATUS: RELEASE BLOCKER — PENDING VERIFIED CCPL v1.0 TEXT
+STATUS: RELEASE BLOCKER — CCPL v1.0 SOURCE VERIFIED; CUYARA PRO SCOPE NOT YET APPROVED
 
-Catatan verifikasi lisensi:
-- Pemilik proyek menetapkan bahwa lisensi CUYARA Pro wajib mengikuti
-  CCPL v1.0 — CUYARA Core Proprietary License dari repositori
-  https://github.com/itsmecuya/CUYARA-CORE.
-- Pada saat audit finalisasi dilakukan, repositori referensi
-  https://github.com/itsmecuya/CUYARA-CORE dan teks resmi CCPL v1.0
-  tidak tersedia / tidak dapat diverifikasi secara publik melalui audit.
-- Berkas package.json saat ini sengaja tetap mempertahankan nilai
-  `"license": "ISC"` agar tidak terjadi ketidaksesuaian atau pemalsuan
-  teks lisensi secara sepihak.
+Verification:
+- The public reference repository https://github.com/itsmecuya/CUYARA-Core is now accessible.
+- Its LICENSE contains the full "CUYARA CORE PROPRIETARY LICENSE (CCPL) — VERSION 1.0".
+- That text explicitly identifies the covered application as com.cuyara.core and names CUYARA Core repositories and assets. It does not expressly identify com.cuyara.pro or CUYARA Pro.
+- Copying the Core license unchanged into this repository would misstate the covered product identity. Automatically adapting proprietary legal terms would also require the owner's explicit approval.
 
-Tindakan yang wajib dilakukan pemilik proyek sebelum rilis publik:
-1. Lampirkan atau unggah teks resmi dan lengkap CCPL v1.0 dari
-   https://github.com/itsmecuya/CUYARA-CORE ke berkas LICENSE ini.
-2. Setelah teks resmi terverifikasi, perbarui field `"license"` pada
-   package.json dan badge lisensi di README.md agar selaras.
+Required owner decision before public release:
+1. Approve a CUYARA Pro-specific adaptation of CCPL v1.0, including its covered application ID, source/release repositories, components, and third-party notices; OR
+2. Provide a separate license text expressly covering com.cuyara.pro.
+3. Only after approval, replace this status notice with the complete authorized license text and align package.json and README.md.
 
-Tidak ada klausul lisensi proprietary CCPL v1.0 yang dikarang di berkas ini.
+Until then package.json uses "UNLICENSED" and CUYARA Pro remains a release blocker. No legal terms have been invented or silently transferred from CUYARA Core.
