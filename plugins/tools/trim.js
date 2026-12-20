@@ -119,9 +119,7 @@ async function handler(m, { sock, args, prefix }) {
         { quoted: m },
       );
     } else {
-      await execFileAsync(
-        FFMPEG,
-        [
+      await runFfmpeg([
           "-y",
           "-ss",
           String(start),
