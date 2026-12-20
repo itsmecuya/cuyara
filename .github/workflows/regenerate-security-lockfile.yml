@@ -13,6 +13,7 @@ on:
       - plugins/owner/backupsc.js
       - src/lib/data/store-backup.js
       - src/lib/core/socket.js
+      - plugins/tools/getweb.js
 
 permissions:
   contents: write
