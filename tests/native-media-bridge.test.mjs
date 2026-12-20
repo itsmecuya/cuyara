@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { runFfmpeg } from "../src/lib/system/ffmpeg-loader.js";
+import { runFfmpeg, prepareAndroidFfmpegArgs, prepareAndroidMpeg4FallbackArgs } from "../src/lib/system/ffmpeg-loader.js";
 
 import {
   executeNativeFfmpeg,
@@ -514,4 +514,24 @@ test("sticker pack and ATTP image paths use Android Canvas and native FFmpeg", a
   assert.match(attp, /runFfmpeg/);
   assert.match(attp, /getRuntimeTempDir\('tmp'\)/);
   assert.doesNotMatch(attp, /child_process|@ffmpeg-installer|execFileAsync|os\.tmpdir\(\)/);
+});
+
+test("Android video encoding uses MediaCodec with a non-GPL MPEG-4 fallback", async () => {
+  const original = [
+    "-y", "-i", "input.mp4",
+    "-c:v", "libx264", "-preset", "fast", "-crf", "22",
+    "-pix_fmt", "yuv420p", "-c:a", "aac", "output.mp4",
+  ];
+  const androidArgs = prepareAndroidFfmpegArgs(original);
+  assert.ok(androidArgs.includes("h264_mediacodec"));
+  assert.ok(androidArgs.includes("-b:v"));
+  assert.ok(androidArgs.includes("2M"));
+  assert.ok(!androidArgs.includes("libx264"));
+  assert.ok(!androidArgs.includes("-preset"));
+  assert.ok(!androidArgs.includes("-crf"));
+
+  const fallbackArgs = prepareAndroidMpeg4FallbackArgs(androidArgs);
+  assert.ok(fallbackArgs.includes("mpeg4"));
+  assert.ok(!fallbackArgs.includes("h264_mediacodec"));
+  assert.ok(fallbackArgs.includes("-pix_fmt"));
 });
