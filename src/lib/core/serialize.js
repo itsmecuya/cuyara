@@ -1056,8 +1056,15 @@ async function serialize(sock, msg, store = {}) {
     const info = buttonReplyInfo(m.msg, m.type);
     // Never execute a client-supplied button ID directly. Resolve it only
     // against rows in the quoted bot message (or its stanza-scoped cache).
-    const selected = info.id || info.label || m.body;
-    const resolvedId = resolveButtonFromQuote(msgContextInfo, selected);
+    // Some clients send a generic action ID alongside the actual selected
+    // title. Try each signal independently so a stale/generic ID cannot mask
+    // a valid row title from the quoted menu.
+    const selections = [...new Set([info.id, info.label, m.body].filter(Boolean))];
+    let resolvedId = "";
+    for (const selected of selections) {
+      resolvedId = resolveButtonFromQuote(msgContextInfo, selected);
+      if (resolvedId) break;
+    }
     if (resolvedId) {
       m.body = resolvedId;
       m.isButtonReply = true;
