@@ -358,10 +358,22 @@ jobs:
         if: ${{ github.event_name != 'workflow_dispatch' || inputs.build_type == 'debug' }}
         working-directory: android
         run: |
-          gradle assembleDebug --no-daemon \
-            -Pcuyara.versionName="${{ inputs.version_name || '1.0.0' }}" \
-            -Pcuyara.versionCode="${{ inputs.version_code || '1' }}" \
-            -Pcuyara.requireNative=true
+          # Maven Central can temporarily rate-limit CI (HTTP 429). Retry the
+          # same Gradle task with backoff; do not treat a transient repository
+          # response as a source/build failure.
+          for attempt in 1 2 3; do
+            if gradle assembleDebug --no-daemon \
+              -Pcuyara.versionName="${{ inputs.version_name || '1.0.0' }}" \
+              -Pcuyara.versionCode="${{ inputs.version_code || '1' }}" \
+              -Pcuyara.requireNative=true; then
+              exit 0
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "::error::Gradle Debug build failed after 3 attempts."
+              exit 1
+            fi
+            sleep $((attempt * 30))
+          done
 
       - name: Build Signed Release APK & AAB
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_type == 'release' }}
@@ -374,14 +386,23 @@ jobs:
         run: |
           echo "$KEYSTORE_BASE64" | base64 -d > app/release.keystore
           trap 'rm -f app/release.keystore' EXIT
-          gradle assembleRelease bundleRelease --no-daemon \
-            -Pcuyara.versionName="${{ inputs.version_name || '1.0.0' }}" \
-            -Pcuyara.versionCode="${{ inputs.version_code || '1' }}" \
-            -Pcuyara.requireNative=true \
-            -Pandroid.injected.signing.store.file="$(pwd)/app/release.keystore" \
-            -Pandroid.injected.signing.store.password="$KEYSTORE_PASSWORD" \
-            -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
-            -Pandroid.injected.signing.key.password="$KEY_PASSWORD"
+          for attempt in 1 2 3; do
+            if gradle assembleRelease bundleRelease --no-daemon \
+              -Pcuyara.versionName="${{ inputs.version_name || '1.0.0' }}" \
+              -Pcuyara.versionCode="${{ inputs.version_code || '1' }}" \
+              -Pcuyara.requireNative=true \
+              -Pandroid.injected.signing.store.file="$(pwd)/app/release.keystore" \
+              -Pandroid.injected.signing.store.password="$KEYSTORE_PASSWORD" \
+              -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
+              -Pandroid.injected.signing.key.password="$KEY_PASSWORD"; then
+              exit 0
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "::error::Gradle Release build failed after 3 attempts."
+              exit 1
+            fi
+            sleep $((attempt * 30))
+          done
 
       - name: Validate APK/AAB outputs, package ID, ELF architecture, 16 KB alignment & signature
         id: validate_out
