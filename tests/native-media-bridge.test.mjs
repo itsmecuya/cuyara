@@ -302,3 +302,11 @@ test("additional video and audio tools use the shared FFmpeg runner", async () =
     assert.doesNotMatch(source, /@ffmpeg-installer\\/ffmpeg|execFileAsync|FFMPEG_BIN|child_process|spawn\\s*\\(/);
   }
 });
+
+test("pool media tools use FFmpegKit instead of desktop spawn or Sharp", async () => {
+  const fs = await import("node:fs");
+  const source = fs.readFileSync("plugins/convert/pooltools.js", "utf8");
+  assert.match(source, /runFfmpeg/);
+  assert.match(source, /processImageWithFfmpeg/);
+  assert.doesNotMatch(source, /from ["']sharp["']|from ["']@ffmpeg-installer\\/ffmpeg["']|spawn\\s*\\(/);
+});
