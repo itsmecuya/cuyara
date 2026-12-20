@@ -4,7 +4,6 @@
  * resolver elsewhere. Temporary files are isolated and always cleaned up.
  */
 import fs from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
 import { runFfmpeg } from "./ffmpeg-loader.js";
