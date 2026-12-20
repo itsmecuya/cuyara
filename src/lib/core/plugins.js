@@ -524,12 +524,13 @@ async function loadPlugins(pluginsDir) {
     return 0;
   }
 
-  // Recursively discover JavaScript plugins. Underscore-prefixed files and
-  // directories remain private helper modules, not executable plugins.
+  // Recursively inspect every JavaScript file, including underscore-prefixed
+  // names. If a file is a helper rather than a plugin, record its export-shape
+  // failure explicitly instead of silently skipping it.
   const discover = (dir) => {
     const found = [];
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-      if (entry.name.startsWith(".") || entry.name.startsWith("_")) continue;
+      if (entry.name.startsWith(".")) continue;
       const full = path.join(dir, entry.name);
       if (entry.isDirectory()) found.push(...discover(full));
       else if (entry.isFile() && entry.name.endsWith(".js")) found.push(full);
