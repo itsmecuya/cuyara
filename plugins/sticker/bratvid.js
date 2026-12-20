@@ -56,9 +56,11 @@ const te = ElysiaRuntime.te;
           const bratGen = await getBratGen();
           const words = text.split(/\s+/).filter(Boolean);
           const prefixes = [];
-          for (let i = 1; i <= words.length; i += 1) {
-              prefixes.push(words.slice(0, i).join(' '));
+          const animatedWords = words.length > 24 ? words.slice(0, 23) : words;
+          for (let i = 1; i <= animatedWords.length; i += 1) {
+              prefixes.push(animatedWords.slice(0, i).join(' '));
           }
+          if (words.length > 24) prefixes.push(text);
           if (prefixes.length === 1) prefixes.push(text);
 
           for (let i = 0; i < prefixes.length; i += 1) {
@@ -72,7 +74,7 @@ const te = ElysiaRuntime.te;
 
           await runFfmpeg([
               '-y', '-hide_banner', '-nostdin', '-loglevel', 'error',
-              '-framerate', '2', '-i', path.join(workDir, 'frame-%04d.png'),
+              '-framerate', '3', '-i', path.join(workDir, 'frame-%04d.png'),
               '-c:v', 'libwebp', '-lossless', '1', '-q:v', '80',
               '-loop', '0', '-an', '-vsync', '0',
               outputPath,
