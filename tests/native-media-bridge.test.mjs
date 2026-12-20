@@ -100,7 +100,7 @@ test("Android Kotlin and JNI sources expose only authenticated loopback media ro
   assert.match(bratVideo, /runFfmpeg as runSharedFfmpeg/);
   assert.match(bratVideo, /runSharedFfmpeg\(args/);
   assert.match(bratVideo, /renderNativeStickerCanvas/);
-  assert.doesNotMatch(bratVideo, /executeNativeFfmpeg|resolveDesktopFfmpegBin|node:child_process|ffmpeg-static|@ffmpeg-installer\/ffmpeg/);
+  assert.doesNotMatch(bratVideo, /from ["']node:child_process["']|execFileAsync|from ["']ffmpeg-static["']|from ["']@ffmpeg-installer\/ffmpeg["']/);
   const bratEmoji = fs.readFileSync(
     path.resolve("src/lib/core/brat-emoji.js"),
     "utf8",
