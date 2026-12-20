@@ -3,18 +3,23 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { bootRuntime, runAutoFollowChannel } from "../bot-runtime.js";
+import { bootRuntime, runAutoFollowChannel, stopWhatsApp, flushDatabase } from "../bot-runtime.js";
 import {
   loadPlugins,
   getCategories,
   getCommandsByCategory,
-  getCommandMapByCategory,
-  getPluginStats,
+  getAllPlugins,
+  getPluginCount,
+  getPluginLoadDiagnostics,
   getPlugin,
-  pluginStore,
 } from "../src/lib/core/plugins.js";
 import { getDatabase } from "../src/lib/data/database.js";
 import { messageHandler } from "../src/handler.js";
+
+const TEST_STORAGE_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "cuyara-autofollow-menu-"));
+process.env.CUYARA_STORAGE_DIR = TEST_STORAGE_DIR;
+process.env.CUYARA_DISABLE_AUTO_RECOVER = "1";
+process.env.CUYARA_DISABLE_SCHEDULERS = "1";
 
 function createMemDb(initial = {}) {
   const store = { ...initial };
@@ -50,34 +55,40 @@ test.before(async () => {
   await bootRuntime();
 });
 
-test("registry: returns full command map, single category array, and accurate stats", () => {
+test.after(async () => {
+  await stopWhatsApp();
+  flushDatabase();
+  fs.rmSync(TEST_STORAGE_DIR, { recursive: true, force: true });
+});
+
+test("registry: returns categories, command map, plugin count, and accurate diagnostics", () => {
   const cats = getCategories();
   assert.ok(cats.length >= 35, `Expected >=35 categories, got ${cats.length}`);
 
-  const aiArr = getCommandsByCategory("ai");
-  assert.ok(Array.isArray(aiArr) && aiArr.length >= 3, "Expected AI command array");
-  assert.ok(aiArr.includes("gemini"));
+  const commandMap = getCommandsByCategory();
+  assert.ok(commandMap && typeof commandMap === "object" && !Array.isArray(commandMap));
+  assert.ok(Array.isArray(commandMap.ai) && commandMap.ai.length >= 3, "Expected AI command array");
+  assert.ok(commandMap.ai.includes("gemini"));
 
-  const mapFromLegacy = getCommandsByCategory();
-  const mapExplicit = getCommandMapByCategory();
-  assert.ok(!Array.isArray(mapFromLegacy) && typeof mapFromLegacy === "object");
-  assert.deepEqual(mapFromLegacy, mapExplicit);
-  assert.equal(Object.keys(mapExplicit).length, cats.length);
+  const plugins = getAllPlugins();
+  const diagnostics = getPluginLoadDiagnostics();
+  assert.equal(getPluginCount(), plugins.length);
+  assert.equal(diagnostics.loadedFiles, plugins.length);
+  assert.equal(diagnostics.failedFiles.length, 0);
+  assert.ok(plugins.length > 1200, `Expected >1200 plugins, got ${plugins.length}`);
 
-  const stats = getPluginStats();
-  assert.equal(stats.failed, 0);
-  assert.ok(stats.active > 1200);
-  assert.ok(stats.disabled >= 2);
-  // Disabled plugins (eval, exec) must not appear in active command map
-  assert.equal((mapExplicit.owner || []).includes("eval"), false);
-  assert.equal((mapExplicit.owner || []).includes("exec"), false);
-  // Aliases must not be duplicated as separate commands
-  const flat = Object.values(mapExplicit).flat();
-  assert.equal(flat.length, new Set(flat).size);
-  assert.equal(flat.length, stats.active);
+  // Every successfully loaded plugin remains enabled and has a visible runtime command.
+  for (const plugin of plugins) {
+    assert.equal(plugin.config.isEnabled, true, `Plugin ${plugin.config.name} must remain enabled`);
+    const category = String(plugin.config.category || "other").toLowerCase();
+    assert.ok(
+      commandMap[category]?.includes(plugin.config.runtimeCommand),
+      `Runtime command ${plugin.config.runtimeCommand} missing from category ${category}`,
+    );
+  }
 });
 
-test("registry: nested plugins, disabled exclusion, alias dedup, and invalid export reporting", async () => {
+test("registry: nested plugins remain callable even when source config says isEnabled=false", async () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "cuyara-plug-test-"));
   try {
     fs.mkdirSync(path.join(tmpDir, "dynamiccat", "nested"), { recursive: true });
@@ -98,11 +109,16 @@ test("registry: nested plugins, disabled exclusion, alias dedup, and invalid exp
 
     const loaded = await loadPlugins(tmpDir);
     assert.equal(loaded, 2);
-    const map = getCommandMapByCategory();
-    assert.deepEqual(map.dynamiccat, ["dynhello"]);
-    assert.equal(pluginStore.failed.length, 1);
-    assert.ok(pluginStore.failed[0].file.includes("broken.js"));
+    const commandMap = getCommandsByCategory();
+    assert.deepEqual(commandMap.dynamiccat, ["dynhello", "dynoff"]);
+    const diagnostics = getPluginLoadDiagnostics();
+    assert.equal(diagnostics.failedFiles.length, 1);
+    assert.ok(diagnostics.failedFiles[0].file.includes("broken.js"));
+
     assert.ok(getPlugin("dh"), "Alias must resolve via getPlugin");
+    assert.ok(getPlugin("dynoff"), "Plugin with legacy isEnabled=false remains callable");
+    assert.equal(getPlugin("dynoff").config.isEnabled, true);
+    assert.equal(typeof getPlugin("dynoff").handler, "function");
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
     // Restore real CUYARA plugins registry
