@@ -7,8 +7,16 @@
 ————–· 「 YT : @ITSME-CUYA 」·–————
  */
 import { ElysiaRuntime } from '../../src/lib/system/bridge.js'
+import { createCanvas, loadImage } from '@napi-rs/canvas'
 
 const elysiaStateCommit = ElysiaRuntime.elysiaStateCommit;
+
+async function renderSvgPng(svg) {
+  const image = await loadImage(Buffer.from(svg));
+  const canvas = createCanvas(image.width, image.height);
+  canvas.getContext('2d').drawImage(image, 0, 0);
+  return canvas.toBuffer('image/png');
+}
 const elysiaStateVault = ElysiaRuntime.elysiaStateVault;
 
 const libs = {
@@ -179,7 +187,6 @@ const libs = {
     },
     "settingsdb": (module) => { module.exports = { get: (k) => (k === 'botname' ? global.namebot : undefined) } },
     "ancientsvg": (module, exports, require) => {
-            const sharp = require('sharp')
             const ST = require('./style')
 
             const SERIF = "'Cinzel','Cormorant Garamond','Trajan Pro','Palatino Linotype','Book Antiqua',Georgia,'DejaVu Serif',serif"
@@ -220,7 +227,7 @@ const libs = {
               <text x="${x + size * 2.2}" y="${y}" font-family="${SERIF}" font-size="${size}" font-weight="700" fill="url(#agold)" letter-spacing="${Math.round(size / 6)}">${name}</text>
               ${sub ? `<text x="${x + size * 2.2}" y="${y + size * 0.85}" font-family="${SERIF}" font-size="${Math.round(size * 0.5)}" fill="${C.stone}" letter-spacing="2">${sub}</text>` : ''}`
             }
-            const render = (svg) => sharp(Buffer.from(svg)).png().toBuffer()
+            const render = (svg) => renderSvgPng(svg)
             module.exports = { C, SERIF, SANS, defs, eye, frame, brand, render }
         },
     "daycard": (module, exports, require) => {
@@ -293,7 +300,7 @@ const libs = {
               ${left}${info}${cells}${hl}
               <g transform="translate(${GX},${GY + 6 * CH + 6})" font-family="${FONT}" font-size="11" font-weight="600" fill="#8fa0cf"><circle cx="6" cy="-3" r="4" fill="${RED}"/><text x="16" y="0">Libur nasional</text><circle cx="116" cy="-3" r="4" fill="${ORG}"/><text x="126" y="0">Cuti bersama</text><text x="236" y="0">Angka kecil = tanggal Hijriah (perkiraan)</text></g>
               </svg>`
-              return sharp(Buffer.from(svg)).png().toBuffer()
+              return renderSvgPng(svg)
             }
             module.exports = { calendarCard }
         }
