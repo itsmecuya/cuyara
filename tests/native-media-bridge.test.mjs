@@ -228,3 +228,12 @@ test("NekoPoi stream conversion uses the shared FFmpeg runner", async () => {
   assert.match(source, /runFfmpeg/);
   assert.doesNotMatch(source, /node:child_process|execFileAsync|execFile\s*\(/);
 });
+
+test("HD video enhancement uses FFmpegKit runner for probing and encoding", async () => {
+  const fs = await import("node:fs");
+  const source = fs.readFileSync("plugins/tools/remini.js", "utf8");
+  assert.match(source, /runFfmpegNative/);
+  assert.doesNotMatch(source, /ffprobe|node:child_process|execFileAsync|execFile\\s*\\(/);
+  assert.match(source, /Duration:/);
+  assert.match(source, /Video:/);
+});
