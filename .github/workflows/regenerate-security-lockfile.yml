@@ -3,17 +3,19 @@ name: CUYARA Pro — Regenerate Security Lockfile
 on:
   push:
     branches:
-      - security/dependency-hardening
+      - security/**
     paths:
       - package.json
       - .github/workflows/regenerate-security-lockfile.yml
       - tests/archive-dependency-compat.test.mjs
+      - tests/transitive-dependency-compat.test.mjs
       - tests/cuyara-phase1-5-security.test.mjs
       - src/lib/system/auto-backup.js
       - plugins/owner/backupsc.js
       - src/lib/data/store-backup.js
       - src/lib/core/socket.js
       - plugins/tools/getweb.js
+      - tests/transitive-dependency-compat.test.mjs
 
 permissions:
   contents: write
