@@ -86,7 +86,7 @@ jobs:
     name: Build CUYARA Pro
     if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 60
 
     steps:
       - name: Checkout repository
@@ -103,10 +103,10 @@ jobs:
           # The PR branch builds a pinned upstream FFmpegKitNext v9.0.0 AAR
           # with libwebp enabled. Wait for that artifact instead of silently
           # validating against the older main artifact without libwebp.
-          for attempt in $(seq 1 40); do
+          for attempt in $(seq 1 60); do
             RUN_ID="$(gh run list --workflow build-ffmpegkitnext-android.yml --branch "$PR_BRANCH" --limit 1 --json databaseId,status,conclusion --jq '[.[] | select(.status == "completed" and .conclusion == "success")][0].databaseId // empty')"
             if [[ -n "$RUN_ID" ]]; then break; fi
-            echo "Waiting for the PR-branch FFmpegKitNext build (attempt $attempt/40)..."
+            echo "Waiting for the PR-branch FFmpegKitNext build (attempt $attempt/60)..."
             sleep 30
           done
           if [[ -z "$RUN_ID" ]]; then
