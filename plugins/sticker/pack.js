@@ -8,7 +8,7 @@
  */
 import { ElysiaRuntime } from '../../src/lib/system/bridge.js'
 import axios from 'axios'
-import sharp from 'sharp'
+import { processImageWithFfmpeg } from '../../src/lib/system/image-processor.js'
 import FormData from 'form-data'
 
 const pluginConfig = {
@@ -28,9 +28,7 @@ const pluginConfig = {
 }
 
   async function toWebp(buffer) {
-    return await sharp(buffer)
-      .webp({ quality: 80 })
-      .toBuffer()
+    return processImageWithFfmpeg(buffer, ['-c:v', 'libwebp', '-quality', '80'], { format: 'webp' })
   }
 
   async function uploadUguu(buffer) {
