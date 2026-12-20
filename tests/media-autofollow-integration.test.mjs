@@ -82,7 +82,7 @@ test("auto-follow batch preserves configured channels and handles already-follow
   const expectedTotal = AUTO_FOLLOW_CHANNELS.length + channels.filter((channel) => Boolean(channel.id)).length;
   assert.equal(batch.total, expectedTotal);
   assert.equal(batch.alreadyFollowed, AUTO_FOLLOW_CHANNELS.length + 1);
-  assert.equal(batch.followed, 2);
+  assert.equal(batch.newlyFollowed, 2);
   assert.equal(batch.failed, 1);
   assert.deepEqual(followed, [
     "120363000000000002@newsletter",
