@@ -8,7 +8,6 @@
  */
 import path from "path";
 import fs from "fs";
-import sharp from "sharp";
 import { createCanvas, loadImage, GlobalFonts } from "@napi-rs/canvas";
 
 const pluginConfig = {
@@ -52,19 +51,24 @@ function colorDist(a, b) {
 }
 
 async function extractDominantColors(buf, count = 6) {
-  const { data } = await sharp(buf)
-    .rotate()
-    .resize(80, 80, { fit: "inside" })
-    .removeAlpha()
-    .raw()
-    .toBuffer({ resolveWithObject: true });
+  const image = await loadImage(buf);
+  const scale = Math.min(1, 80 / image.width, 80 / image.height);
+  const width = Math.max(1, Math.round(image.width * scale));
+  const height = Math.max(1, Math.round(image.height * scale));
+  const sampleCanvas = createCanvas(width, height);
+  const sampleCtx = sampleCanvas.getContext("2d");
+  sampleCtx.fillStyle = "#ffffff";
+  sampleCtx.fillRect(0, 0, width, height);
+  sampleCtx.drawImage(image, 0, 0, width, height);
+  const { data } = sampleCtx.getImageData(0, 0, width, height);
 
   // Kuantisasi warna ke bucket 24-step untuk kecepatan tinggi
   const buckets = new Map();
-  for (let i = 0; i < data.length; i += 3) {
+  for (let i = 0; i < data.length; i += 4) {
     const r = data[i];
     const g = data[i + 1];
     const b = data[i + 2];
+    if (data[i + 3] < 16) continue;
     const qr = Math.round(r / 24) * 24;
     const qg = Math.round(g / 24) * 24;
     const qb = Math.round(b / 24) * 24;
