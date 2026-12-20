@@ -15,6 +15,7 @@ import config from "../../config.js";
 import { extractUrlFromMessage, fetchAudioFromUrl, fetchVideoFromUrl } from "../../src/lib/features/url-audio-fetcher.js";
 import { runFfmpeg } from "../../src/lib/system/ffmpeg-loader.js";
 import { processImageWithFfmpeg } from "../../src/lib/system/image-processor.js";
+import { getRuntimeTempDir } from "../../src/lib/system/runtime-env.js";
 
 const {
   prepareWAMessageMedia,
@@ -540,7 +541,7 @@ async function handler(m, { sock, config: botConfig }) {
     const { cutSeconds, restText } = parseDurationAndText(textNoUrl);
     await m.react("🕕");
 
-    const tempDir = path.join(process.cwd(), "storage", "temp");
+    const tempDir = getRuntimeTempDir("tmp");
     await fs.mkdir(tempDir, { recursive: true });
     const tmpId = randomBytes(6).toString("hex");
     const audInPath = path.join(tempDir, `s2_url_${tmpId}.bin`);
