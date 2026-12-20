@@ -202,7 +202,7 @@ test("video stabilization uses the shared FFmpeg bridge and no desktop process A
   const fs = await import("node:fs");
   const source = fs.readFileSync("plugins/tools/stabilize.js", "utf8");
   assert.match(source, /runFfmpeg/);
-  assert.doesNotMatch(source, /node:child_process|execFileAsync|execFile\\s*\\(/);
+  assert.doesNotMatch(source, /node:child_process|execFileAsync|execFile\s*\(/);
 });
 
 test("Dailymotion and TeraBox video conversion use the shared FFmpeg runner", async () => {
