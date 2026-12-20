@@ -8,15 +8,12 @@
  */
 import * as baileys from "@rexxhayanasi/elaina-baileys";
 import { randomBytes } from "node:crypto";
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
 import fs from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
 import config from "../../config.js";
 import { extractUrlFromMessage, fetchAudioFromUrl, fetchVideoFromUrl } from "../../src/lib/features/url-audio-fetcher.js";
-import ffmpegInstaller from "@ffmpeg-installer/ffmpeg";
-const FFMPEG_BIN = ffmpegInstaller?.path || "ffmpeg";
+import { runFfmpeg } from "../../src/lib/system/ffmpeg-loader.js";
 
 const {
   prepareWAMessageMedia,
@@ -42,7 +39,6 @@ const pluginConfig = {
   isEnabled: true,
 };
 
-const execFileAsync = promisify(execFile);
 const MAX_DURATION = 60;
 const SESSION_SECONDS = 60;
 
@@ -417,7 +413,7 @@ async function videoBufferToAnimatedWebp(buffer) {
       size < 512
         ? `scale=${size}:${size}:force_original_aspect_ratio=decrease:flags=lanczos,scale=512:512:force_original_aspect_ratio=decrease:flags=bilinear`
         : `scale=512:512:force_original_aspect_ratio=decrease:flags=lanczos`;
-    await execFileAsync(FFMPEG_BIN, [
+    await runFfmpeg([
       "-y",
       "-i", inPath,
       "-t", String(MAX_DURATION),
@@ -528,7 +524,7 @@ async function convertToOggOpus(buffer, ext = "mp3") {
   const outPath = path.join(os.tmpdir(), `ptt2_out_${tmpId}.ogg`);
   try {
     await fs.writeFile(inPath, buffer);
-    const { stderr } = await execFileAsync(FFMPEG_BIN, [
+    const { stderr } = await runFfmpeg([
       "-y",
       "-i", inPath,
       "-vn",
