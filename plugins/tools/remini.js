@@ -28,10 +28,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
 import crypto from 'node:crypto'
-import { execFile } from 'node:child_process'
-import { promisify } from 'node:util'
-
-  const execFileAsync = promisify(execFile)
+import { runFfmpeg as runFfmpegNative } from '../../src/lib/system/ffmpeg-loader.js'
 
   const MAX_BYTES = 50 * 1024 * 1024
   const MAX_SECONDS = 60
@@ -62,26 +59,34 @@ import { promisify } from 'node:util'
   }
 
   const probe = async (file) => {
-    const { stdout } = await execFileAsync('ffprobe', [
-      '-v', 'error',
-      '-print_format', 'json',
-      '-show_format',
-      '-show_streams',
-      file
-    ], { maxBuffer: 10 * 1024 * 1024, timeout: 60000 })
+    let diagnostic = "";
+    try {
+      const result = await runFfmpeg([
+        "-hide_banner", "-i", file, "-t", "0.001", "-f", "null", "-"
+      ], { timeoutMs: 60000, maxBuffer: 10 * 1024 * 1024 });
+      diagnostic = String(result.stderr || result.stdout || "");
+    } catch (error) {
+      diagnostic = String(error?.stderr || error?.message || "");
+      if (!/Duration:|Video:/.test(diagnostic)) throw error;
+    }
 
-    const data = JSON.parse(stdout || '{}')
-    const streams = data.streams || []
-    const v = streams.find(s => s.codec_type === 'video')
-    if (!v || !v.width || !v.height) throw new Error('Video tidak terbaca (tidak ada stream video).')
+    const durationMatch = diagnostic.match(/Duration:\\s*(\\d+):(\\d+):(\\d+(?:\\.\\d+)?)/);
+    const videoMatch = diagnostic.match(/Video:[^\\n]*?(\\d{2,5})x(\\d{2,5})/);
+    if (!videoMatch) throw new Error("Video tidak terbaca (tidak ada stream video).");
+
+    const fpsMatch = diagnostic.match(/(?:,|\\s)(\\d+(?:\\.\\d+)?)\\s*fps\\b/i)
+      || diagnostic.match(/(?:,|\\s)(\\d+(?:\\.\\d+)?)\\s*tbr\\b/i);
+    const duration = durationMatch
+      ? Number(durationMatch[1]) * 3600 + Number(durationMatch[2]) * 60 + Number(durationMatch[3])
+      : 0;
 
     return {
-      width: Number(v.width),
-      height: Number(v.height),
-      fps: parseFps(v.avg_frame_rate) || parseFps(v.r_frame_rate),
-      duration: parseFloat(data.format?.duration || v.duration || 0) || 0,
-      audio: streams.some(s => s.codec_type === 'audio')
-    }
+      width: Number(videoMatch[1]),
+      height: Number(videoMatch[2]),
+      fps: fpsMatch ? Number(fpsMatch[1]) : null,
+      duration,
+      audio: /Audio:/i.test(diagnostic)
+    };
   }
 
   const targetSize = (w, h) => {
@@ -92,7 +97,7 @@ import { promisify } from 'node:util'
     return { w: even(w * scale), h: even(h * scale), scaled: true }
   }
 
-  const runFfmpeg = (input, output, filter, hasAudio) => execFileAsync('ffmpeg', [
+  const runFfmpeg = (input, output, filter, hasAudio) => runFfmpegNative([
     '-y', '-hide_banner', '-nostdin',
     '-loglevel', 'error',
     '-i', input,
@@ -101,7 +106,7 @@ import { promisify } from 'node:util'
     ...(hasAudio ? ['-c:a', 'aac', '-b:a', '128k'] : ['-an']),
     '-movflags', '+faststart',
     output
-  ], { maxBuffer: 10 * 1024 * 1024, timeout: FFMPEG_TIMEOUT })
+  ], { maxBuffer: 10 * 1024 * 1024, timeoutMs: FFMPEG_TIMEOUT })
 
   async function handler(m, { sock, conn, usedPrefix, command, reply }) {
     const client = sock || conn
@@ -144,7 +149,7 @@ import { promisify } from 'node:util'
       try {
         meta = await probe(tmpIn)
       } catch (e) {
-        if (e?.code === 'ENOENT') return reply('❌ ffmpeg/ffprobe belum terpasang di server bot.')
+        if (e?.code === 'ENOENT') return reply('❌ Native FFmpeg belum tersedia di runtime bot.')
         throw e
       }
 

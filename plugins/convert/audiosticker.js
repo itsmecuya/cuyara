@@ -11,12 +11,10 @@ import { randomBytes } from "node:crypto";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
-import sharp from "sharp";
+import { runFfmpeg } from "../../src/lib/system/ffmpeg-loader.js";
+import { processImageWithFfmpeg } from "../../src/lib/system/image-processor.js";
 import { extractUrlFromMessage, fetchAudioFromUrl } from "../../src/lib/features/url-audio-fetcher.js";
 
-const execFileAsync = promisify(execFile);
 const {
   proto,
   prepareWAMessageMedia,
@@ -156,7 +154,7 @@ async function convertAudioToOggOpus(buffer) {
   const outPath = path.join(os.tmpdir(), `as_out_${tmpId}.ogg`);
   try {
     await fs.writeFile(inPath, buffer);
-    const { stderr } = await execFileAsync("ffmpeg", [
+    const { stderr } = await runFfmpeg([
       "-y",
       "-i", inPath,
       "-vn",
@@ -269,14 +267,10 @@ async function handler(m, { sock }) {
 
       let stickerBuf = rawImg;
       if (!/webp/i.test(visualMime) && !visualMsg.stickerMessage) {
-        stickerBuf = await sharp(rawImg)
-          .rotate()
-          .resize(512, 512, {
-            fit: "contain",
-            background: { r: 0, g: 0, b: 0, alpha: 0 },
-          })
-          .webp({ quality: 82 })
-          .toBuffer();
+        stickerBuf = await processImageWithFfmpeg(rawImg, [
+          "-vf", "scale=512:512:force_original_aspect_ratio=decrease,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=black@0,format=yuva420p",
+          "-c:v", "libwebp", "-quality", "82"
+        ], { format: "webp" });
       }
 
       let oggBuf = fetched.buffer;
@@ -404,14 +398,10 @@ async function handler(m, { sock }) {
 
       let stickerBuf = rawImg;
       if (!/webp/i.test(mime) && !qMsg.stickerMessage) {
-        stickerBuf = await sharp(rawImg)
-          .rotate()
-          .resize(512, 512, {
-            fit: "contain",
-            background: { r: 0, g: 0, b: 0, alpha: 0 },
-          })
-          .webp({ quality: 82 })
-          .toBuffer();
+        stickerBuf = await processImageWithFfmpeg(rawImg, [
+          "-vf", "scale=512:512:force_original_aspect_ratio=decrease,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=black@0,format=yuva420p",
+          "-c:v", "libwebp", "-quality", "82"
+        ], { format: "webp" });
       }
 
       // Konversi audio ke OGG Opus 48kHz mono agar WhatsApp mengenali Audio Sticker (muncul ikon speaker)

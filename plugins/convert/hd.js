@@ -6,7 +6,7 @@
 ✧ channel: https://whatsapp.com/channel/0029Vb9lh6PC6Zvq7Mq3H40d
 ————–· 「 YT : @ITSME-CUYA 」·–————
  */
-import sharp from 'sharp'
+import { processImageWithFfmpeg, probeImageWithFfmpeg } from '../../src/lib/system/image-processor.js'
 
 const pluginConfig = {
     name: "hd",
@@ -86,15 +86,12 @@ async function upscaleExternal(imageUrl) {
 }
 
 async function upscaleLocalSharp(buffer, scale = 2) {
-  const meta = await sharp(buffer, { failOn: 'none' }).metadata()
-  const w = Math.min(4096, Math.round((meta.width || 800) * scale))
-  return sharp(buffer, { failOn: 'none' })
-    .rotate()
-    .resize({ width: w, kernel: 'lanczos3' })
-    .modulate({ brightness: 1.02, saturation: 1.05 })
-    .sharpen({ sigma: 1.2, m1: 1.0, m2: 2.0 })
-    .jpeg({ quality: 95, mozjpeg: true })
-    .toBuffer()
+  const meta = await probeImageWithFfmpeg(buffer);
+  const factor = Math.min(scale, 4096 / Math.max(meta.width, meta.height));
+  const width = Math.max(2, Math.round(meta.width * factor / 2) * 2);
+  const height = Math.max(2, Math.round(meta.height * factor / 2) * 2);
+  const filter = `scale=${width}:${height}:flags=lanczos,eq=brightness=0.02:saturation=1.05,unsharp=5:5:1.2:5:5:0.5`;
+  return processImageWithFfmpeg(buffer, ['-vf', filter, '-q:v', '2']);
 }
 
 async function handler(m, { conn, sock, usedPrefix = '.', command = 'hd' }) {

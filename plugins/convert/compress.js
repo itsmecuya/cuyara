@@ -6,7 +6,7 @@
 ✧ channel: https://whatsapp.com/channel/0029Vb9lh6PC6Zvq7Mq3H40d
 ————–· 「 YT : @ITSME-CUYA 」·–————
  */
-import sharp from 'sharp'
+import { processImageWithFfmpeg, probeImageWithFfmpeg } from '../../src/lib/system/image-processor.js'
 
 const pluginConfig = {
     name: "compress",
@@ -54,12 +54,15 @@ async function handler(m, { conn, sock, args, usedPrefix = '.', command = 'compr
   const quality = Math.min(90, Math.max(20, Number(args[0]) || 60))
   await m.react('⏳')
   try {
-    const meta = await sharp(media.buffer, { failOn: 'none' }).metadata()
-    let pipeline = sharp(media.buffer, { failOn: 'none' }).rotate()
-    if ((meta.width || 0) > 1280 || (meta.height || 0) > 1280) {
-      pipeline = pipeline.resize(1280, 1280, { fit: 'inside', withoutEnlargement: true })
-    }
-    const out = await pipeline.jpeg({ quality, mozjpeg: true }).toBuffer()
+    const meta = await probeImageWithFfmpeg(media.buffer)
+    const q = Math.max(2, Math.min(31, Math.round(31 - ((quality - 20) / 70) * 29)))
+    const resize = meta.width > 1280 || meta.height > 1280
+      ? 'scale=1280:1280:force_original_aspect_ratio=decrease,'
+      : ''
+    const out = await processImageWithFfmpeg(media.buffer, [
+      '-vf', `${resize}format=yuvj420p`,
+      '-q:v', String(q)
+    ])
     const saved = Math.max(0, Math.round((1 - out.length / media.buffer.length) * 100))
 
     await client.sendMessage(

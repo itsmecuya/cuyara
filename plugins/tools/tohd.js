@@ -10,8 +10,7 @@ import { ElysiaRuntime } from '../../src/lib/system/bridge.js'
 import fs from 'fs'
 import os from 'os'
 import path from 'path'
-import { execFile } from 'child_process'
-import { promisify } from 'util'
+import { runFfmpeg } from '../../src/lib/system/ffmpeg-loader.js'
 
 const pluginConfig = {
     name: "tohd",
@@ -29,7 +28,6 @@ const pluginConfig = {
     isEnabled: true
 }
 
-  const execFileAsync = promisify(execFile)
 
   const react = (sock, m, text) => sock.sendMessage(m.chat, { react: { text, key: m.key } }).catch(() => null)
 
@@ -68,14 +66,14 @@ const pluginConfig = {
           } else {
               fs.writeFileSync(tempIn, buffer)
 
-              await execFileAsync('ffmpeg', [
+              await runFfmpeg([
                   '-y', '-i', tempIn,
                   '-c:v', 'libx264', '-crf', '20', '-preset', 'slow',
                   '-c:a', 'aac', '-b:a', '128k',
                   '-vf', "scale='min(720,iw)':-2",
                   '-pix_fmt', 'yuv420p',
                   tempOut
-              ])
+              ], { timeoutMs: 180000 })
 
               await sock.sendMessage(m.chat, {
                   video: fs.readFileSync(tempOut),

@@ -9,13 +9,8 @@
 import fs from "fs";
 import path from "path";
 import crypto from "crypto";
-import { execFile } from "child_process";
-import { promisify } from "util";
-import sharp from "sharp";
-import ffmpegInstaller from "@ffmpeg-installer/ffmpeg";
-
-const execFileAsync = promisify(execFile);
-const FFMPEG = ffmpegInstaller?.path || "ffmpeg";
+import { runFfmpeg } from "../../src/lib/system/ffmpeg-loader.js";
+import { processImageWithFfmpeg, probeImageWithFfmpeg } from "../../src/lib/system/image-processor.js";
 
 const pluginConfig = {
   name: "kompres",
@@ -39,32 +34,19 @@ function fmtSize(bytes) {
 }
 
 async function compressImage(buf, targetKb = 0) {
-  const meta = await sharp(buf).metadata();
+  const meta = await probeImageWithFfmpeg(buf);
   const maxW = meta.width && meta.width > 1600 ? 1600 : meta.width || 1280;
+  const targetBytes = targetKb > 0 ? Math.max(15, Math.min(targetKb, 5000)) * 1024 : 0;
+  const qualities = targetBytes > 0 ? [8, 13, 18, 23, 28, 31] : [15];
+  let out = buf;
 
-  if (targetKb > 0) {
-    const targetBytes = Math.max(15, Math.min(targetKb, 5000)) * 1024;
-    let width = maxW;
-    let out = buf;
-    for (let step = 0; step < 6; step++) {
-      for (const q of [75, 60, 45, 32, 22]) {
-        out = await sharp(buf)
-          .rotate()
-          .resize({ width: Math.round(width), withoutEnlargement: true })
-          .jpeg({ quality: q, mozjpeg: true })
-          .toBuffer();
-        if (out.length <= targetBytes) return out;
-      }
-      width = Math.max(320, width * 0.78);
-    }
-    return out;
+  for (let step = 0; step < qualities.length; step++) {
+    const width = Math.max(320, Math.round(maxW * Math.pow(0.88, step)));
+    const scale = `scale='min(${width},iw)':-2:flags=lanczos`;
+    out = await processImageWithFfmpeg(buf, ["-vf", scale, "-q:v", String(qualities[step])]);
+    if (!targetBytes || out.length <= targetBytes) return out;
   }
-
-  return sharp(buf)
-    .rotate()
-    .resize({ width: maxW, withoutEnlargement: true })
-    .jpeg({ quality: 58, mozjpeg: true })
-    .toBuffer();
+  return out;
 }
 
 async function compressVideo(buf) {
@@ -76,30 +58,13 @@ async function compressVideo(buf) {
 
   fs.writeFileSync(inFile, buf);
   try {
-    await execFileAsync(
-      FFMPEG,
-      [
-        "-y",
-        "-i",
-        inFile,
-        "-vf",
-        "scale='min(720,iw)':-2",
-        "-c:v",
-        "libx264",
-        "-preset",
-        "veryfast",
-        "-crf",
-        "30",
-        "-c:a",
-        "aac",
-        "-b:a",
-        "96k",
-        "-movflags",
-        "+faststart",
-        outFile,
-      ],
-      { timeout: 120000 },
-    );
+    await runFfmpeg([
+      "-y", "-i", inFile,
+      "-vf", "scale='min(720,iw)':-2",
+      "-c:v", "libx264", "-preset", "veryfast", "-crf", "30",
+      "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart",
+      outFile,
+    ], { timeoutMs: 120000 });
     return fs.readFileSync(outFile);
   } finally {
     try { fs.unlinkSync(inFile); } catch {}

@@ -9,9 +9,8 @@
 import fs from 'fs'
 import os from 'os'
 import path from 'path'
-import { spawn } from 'child_process'
-import sharp from 'sharp'
-import ffmpegInstaller from '@ffmpeg-installer/ffmpeg'
+import { runFfmpeg } from '../../src/lib/system/ffmpeg-loader.js'
+import { processImageWithFfmpeg } from '../../src/lib/system/image-processor.js'
 
 const pluginConfig = {
     name: "compressvid",
@@ -29,7 +28,6 @@ const pluginConfig = {
     isEnabled: true
 }
 
-const FFMPEG_BIN = ffmpegInstaller?.path || 'ffmpeg'
 
 async function downloadFromMsg(m, sock) {
   const q = m.quoted || m
@@ -51,48 +49,29 @@ async function downloadFromMsg(m, sock) {
 
 const fmtSize = (b) => b >= 1048576 ? `${(b / 1048576).toFixed(2)} MB` : `${(b / 1024).toFixed(1)} KB`
 
-function compressVideoBuffer(buffer, mode = 'auto') {
+async function compressVideoBuffer(buffer, mode = 'auto') {
   const presets = {
     hd: { scale: 1080, crf: '24', ab: '128k' },
     auto: { scale: 720, crf: '28', ab: '96k' },
     ultra: { scale: 480, crf: '33', ab: '64k' }
-  }
-  const cfg = presets[mode] || presets.auto
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'elysia-cvid-'))
-  const inFile = path.join(tmpDir, 'in.mp4')
-  const outFile = path.join(tmpDir, 'out.mp4')
-  fs.writeFileSync(inFile, buffer)
-
-  return new Promise((resolve, reject) => {
-    const vf = `scale='min(${cfg.scale},iw)':-2`
-    const proc = spawn(FFMPEG_BIN, [
-      '-y', '-i', inFile,
-      '-vf', vf,
+  };
+  const cfg = presets[mode] || presets.auto;
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'elysia-cvid-'));
+  const inFile = path.join(tmpDir, 'in.mp4');
+  const outFile = path.join(tmpDir, 'out.mp4');
+  try {
+    fs.writeFileSync(inFile, buffer);
+    const vf = `scale='min(${cfg.scale},iw)':-2`;
+    await runFfmpeg([
+      '-y', '-i', inFile, '-vf', vf,
       '-c:v', 'libx264', '-preset', 'veryfast', '-crf', cfg.crf,
-      '-c:a', 'aac', '-b:a', cfg.ab,
-      '-movflags', '+faststart',
-      outFile
-    ])
-    let errLog = ''
-    proc.stderr.on('data', (d) => { errLog += d.toString() })
-    proc.on('error', (err) => {
-      fs.rmSync(tmpDir, { recursive: true, force: true })
-      reject(err)
-    })
-    proc.on('close', (code) => {
-      try {
-        if (code !== 0 || !fs.existsSync(outFile)) {
-          throw new Error(errLog.split('\n').slice(-3).join(' ') || 'FFmpeg gagal mengompres video.')
-        }
-        const out = fs.readFileSync(outFile)
-        fs.rmSync(tmpDir, { recursive: true, force: true })
-        resolve(out)
-      } catch (e) {
-        fs.rmSync(tmpDir, { recursive: true, force: true })
-        reject(e)
-      }
-    })
-  })
+      '-c:a', 'aac', '-b:a', cfg.ab, '-movflags', '+faststart', outFile
+    ], { timeoutMs: 180000 });
+    if (!fs.existsSync(outFile)) throw new Error('FFmpeg tidak menghasilkan video terkompresi.');
+    return fs.readFileSync(outFile);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
 }
 
 async function handler(m, { conn, sock, args, usedPrefix = '.', command = 'compressvid' }) {
@@ -116,7 +95,7 @@ async function handler(m, { conn, sock, args, usedPrefix = '.', command = 'compr
   try {
     if (/^image\//i.test(media.mime)) {
       const q = mode === 'hd' ? 78 : mode === 'ultra' ? 42 : 60
-      const out = await sharp(media.buffer, { failOn: 'none' }).rotate().jpeg({ quality: q, mozjpeg: true }).toBuffer()
+      const out = await processImageWithFfmpeg(media.buffer, ['-q:v', String(Math.max(2, Math.min(31, Math.round(31 - ((q - 20) / 70) * 29))))])
       const saved = Math.max(0, Math.round((1 - out.length / media.buffer.length) * 100))
       await client.sendMessage(
         m.chat,

@@ -17,8 +17,7 @@ import axios from 'axios'
 import crypto from 'crypto'
 import fs, { promises, mkdirSync } from 'fs'
 import path, { join } from 'path'
-import { exec, spawn } from 'child_process'
-import { promisify } from 'util'
+import { runFfmpeg } from './ffmpeg-loader.js'
 import qs from 'qs'
 import * as cheerio from 'cheerio'
 import fetch from 'node-fetch'
@@ -45,7 +44,7 @@ const _createRequire = () => (spec) => ({});
 const _ytdl = (() => {
 const YOUTUBE_ID_REGEX =
   /(?:youtube\.com\/(?:[^\/]+\/.+\/|(?:v|e(?:mbed)?)\/|.*[?&]v=)|youtu\.be\/)([^"&?\/\s]{11})/;
-const run = promisify(exec);
+
 
 function extractVideoId(url) {
   return String(url || "").match(YOUTUBE_ID_REGEX)?.[1] || null;
@@ -72,9 +71,9 @@ async function fallbackToMp3Buffer(url) {
 
     fs.writeFileSync(inputPath, buffer);
 
-    await run(
-      `ffmpeg -y -i "${inputPath}" -vn -map_metadata -1 -ac 2 -ar 44100 -c:a libmp3lame -b:a 192k "${outputPath}"`,
-      { timeout: 120000 },
+    await runFfmpeg(
+      ['-y', '-i', inputPath, '-vn', '-map_metadata', '-1', '-ac', '2', '-ar', '44100', '-c:a', 'libmp3lame', '-b:a', '192k', outputPath],
+      { timeoutMs: 120000 },
     );
 
     const mp3Buffer = fs.readFileSync(outputPath);
@@ -1140,44 +1139,28 @@ const _converter = (() => {
 const TMP_DIR = getRuntimeTempDir('tmp');
 try { mkdirSync(TMP_DIR, { recursive: true }) } catch {}
 
-function ffmpeg(buffer, args = [], ext = '', ext2 = '') {
-  return new Promise(async (resolve, reject) => {
-    try {
-      let tmp = join(TMP_DIR, +new Date() + '.' + ext);
-      let out = tmp + '.' + ext2;
-      await promises.writeFile(tmp, buffer);
-      const ffmpegProcess = spawn('ffmpeg', [
-        '-y',
-        '-i', tmp,
-        ...args,
-        out
-      ]);
-      ffmpegProcess.on('error', (err) => {
-        console.error('Error spawning ffmpeg:', err);
-        reject(err);
-      });
-      ffmpegProcess.on('close', async (code) => {
-        try {
-          await promises.unlink(tmp);
-          if (code !== 0) return reject(code);
-          if (!await promises.access(out).then(() => true).catch(() => false)) {
-            return reject(new Error('Output file not found'));
-          }
-          resolve({
-            data: await promises.readFile(out),
-            filename: out,
-            delete() {
-              return promises.unlink(out);
-            }
-          });
-        } catch (e) {
-          reject(e);
-        }
-      });
-    } catch (e) {
-      reject(e);
-    }
-  });
+async function ffmpeg(buffer, args = [], ext = '', ext2 = '') {
+  const suffix = crypto.randomBytes(8).toString('hex');
+  const tmp = join(TMP_DIR, 'media-' + suffix + '.' + ext);
+  const out = tmp + '.' + ext2;
+
+  try {
+    await promises.writeFile(tmp, buffer);
+    await runFfmpeg(['-y', '-i', tmp, ...args, out], { timeoutMs: 10 * 60 * 1000 });
+    await promises.access(out);
+    return {
+      data: await promises.readFile(out),
+      filename: out,
+      delete() {
+        return promises.unlink(out);
+      }
+    };
+  } catch (error) {
+    await promises.unlink(out).catch(() => {});
+    throw error;
+  } finally {
+    await promises.unlink(tmp).catch(() => {});
+  }
 }
 
 function toPTT(buffer, ext) {

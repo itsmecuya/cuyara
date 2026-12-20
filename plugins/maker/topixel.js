@@ -8,8 +8,7 @@
  */
 import { ElysiaRuntime } from '../../src/lib/system/bridge.js'
 import axios from 'axios'
-import sharp from 'sharp'
-import { createCanvas, GlobalFonts } from '@napi-rs/canvas'
+import { processImageWithFfmpeg, probeImageWithFfmpeg } from '../../src/lib/system/image-processor.js'
 
 const config = ElysiaRuntime.config;
 const te = ElysiaRuntime.te;
@@ -38,60 +37,12 @@ const uploadToCatbox = ElysiaRuntime.uploadToCatboxFile;
   }
 
   async function pixelArt(inputBuffer, level) {
-    const image = sharp(inputBuffer, { limitInputPixels: false }).rotate().ensureAlpha();
-    const meta = await image.metadata();
-
-    const width = meta.width;
-    const height = meta.height;
+    const meta = await probeImageWithFfmpeg(inputBuffer);
     const block = getBlock(level);
-
-    const input = await image.raw().toBuffer();
-    const output = Buffer.alloc(input.length);
-
-    for (let y = 0; y < height; y += block) {
-      for (let x = 0; x < width; x += block) {
-        let r = 0;
-        let g = 0;
-        let b = 0;
-        let a = 0;
-        let count = 0;
-
-        const maxY = Math.min(y + block, height);
-        const maxX = Math.min(x + block, width);
-
-        for (let yy = y; yy < maxY; yy++) {
-          for (let xx = x; xx < maxX; xx++) {
-            const i = (yy * width + xx) * 4;
-            r += input[i];
-            g += input[i + 1];
-            b += input[i + 2];
-            a += input[i + 3];
-            count++;
-          }
-        }
-
-        r = Math.round(r / count);
-        g = Math.round(g / count);
-        b = Math.round(b / count);
-        a = Math.round(a / count);
-
-        for (let yy = y; yy < maxY; yy++) {
-          for (let xx = x; xx < maxX; xx++) {
-            const i = (yy * width + xx) * 4;
-            output[i] = r;
-            output[i + 1] = g;
-            output[i + 2] = b;
-            output[i + 3] = a;
-          }
-        }
-      }
-    }
-
-    return await sharp(output, {
-      raw: { width, height, channels: 4 }
-    })
-      .png({ compressionLevel: 9, adaptiveFiltering: false })
-      .toBuffer();
+    const smallWidth = Math.max(1, Math.round(meta.width / block));
+    const smallHeight = Math.max(1, Math.round(meta.height / block));
+    const filter = `scale=${smallWidth}:${smallHeight}:flags=area,scale=${meta.width}:${meta.height}:flags=neighbor`;
+    return processImageWithFfmpeg(inputBuffer, ["-vf", filter, "-compression_level", "9"], { format: "png" });
   }
 
   async function handler(m, { sock }) {

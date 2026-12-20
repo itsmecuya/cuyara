@@ -9,12 +9,8 @@
 import fs from "fs";
 import path from "path";
 import crypto from "crypto";
-import { execFile } from "child_process";
-import { promisify } from "util";
-import ffmpegInstaller from "@ffmpeg-installer/ffmpeg";
+import { runFfmpeg } from "../../src/lib/system/ffmpeg-loader.js";
 
-const execFileAsync = promisify(execFile);
-const FFMPEG = ffmpegInstaller?.path || "ffmpeg";
 
 const pluginConfig = {
   name: "trim",
@@ -88,9 +84,7 @@ async function handler(m, { sock, args, prefix }) {
     fs.writeFileSync(inFile, rawBuf);
 
     if (isVid) {
-      await execFileAsync(
-        FFMPEG,
-        [
+      await runFfmpeg([
           "-y",
           "-ss",
           String(start),
@@ -112,7 +106,7 @@ async function handler(m, { sock, args, prefix }) {
           "+faststart",
           outFile,
         ],
-        { timeout: 120000 },
+        { timeoutMs: 120000 },
       );
       const outBuf = fs.readFileSync(outFile);
       await sock.sendMessage(
@@ -125,9 +119,7 @@ async function handler(m, { sock, args, prefix }) {
         { quoted: m },
       );
     } else {
-      await execFileAsync(
-        FFMPEG,
-        [
+      await runFfmpeg([
           "-y",
           "-ss",
           String(start),
@@ -142,7 +134,7 @@ async function handler(m, { sock, args, prefix }) {
           "128k",
           outFile,
         ],
-        { timeout: 90000 },
+        { timeoutMs: 90000 },
       );
       const outBuf = fs.readFileSync(outFile);
       await sock.sendMessage(

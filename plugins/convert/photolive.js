@@ -8,8 +8,7 @@
  */
 import fs from "fs"
 import path from "path"
-import { execFile } from "child_process"
-import ffmpegInstaller from "@ffmpeg-installer/ffmpeg"
+import { runFfmpeg } from "../../src/lib/system/ffmpeg-loader.js"
 import { prepareWAMessageMedia, generateWAMessageFromContent } from "@rexxhayanasi/elaina-baileys"
 
 const pluginConfig = {
@@ -28,7 +27,6 @@ const pluginConfig = {
     isEnabled: true
 }
 
-const ffmpegBin = ffmpegInstaller?.path || "ffmpeg"
 
 function pickVideo(m) {
   const mType = m.type || m.mtype || ""
@@ -38,32 +36,22 @@ function pickVideo(m) {
   return null
 }
 
-function firstFrame(videoBuffer) {
-  return new Promise((resolve, reject) => {
-    const tmpDir = path.join(process.cwd(), "database", "tmp")
-    fs.mkdirSync(tmpDir, { recursive: true })
-    const id = `${Date.now()}_${Math.floor(Math.random() * 100000)}`
-    const input = path.join(tmpDir, `photolive_${id}.mp4`)
-    const output = path.join(tmpDir, `photolive_${id}.jpg`)
-    const cleanup = () => {
-      for (const f of [input, output]) {
-        try { fs.unlinkSync(f) } catch {}
-      }
-    }
-
+async function firstFrame(videoBuffer) {
+  const tmpDir = path.join(process.cwd(), "database", "tmp")
+  fs.mkdirSync(tmpDir, { recursive: true })
+  const id = `${Date.now()}_${Math.floor(Math.random() * 100000)}`
+  const input = path.join(tmpDir, `photolive_${id}.mp4`)
+  const output = path.join(tmpDir, `photolive_${id}.jpg`)
+  try {
     fs.writeFileSync(input, videoBuffer)
-    execFile(ffmpegBin, ["-y", "-i", input, "-frames:v", "1", "-q:v", "2", output], { timeout: 60000 }, (err) => {
-      try {
-        if (err || !fs.existsSync(output)) throw err || new Error("Gagal mengambil frame awal video.")
-        const img = fs.readFileSync(output)
-        cleanup()
-        resolve(img)
-      } catch (e) {
-        cleanup()
-        reject(e)
-      }
-    })
-  })
+    await runFfmpeg(["-y", "-i", input, "-frames:v", "1", "-q:v", "2", output], { timeoutMs: 60000 })
+    if (!fs.existsSync(output)) throw new Error("FFmpeg selesai tetapi frame awal tidak dihasilkan.")
+    return fs.readFileSync(output)
+  } finally {
+    for (const file of [input, output]) {
+      try { fs.unlinkSync(file) } catch {}
+    }
+  }
 }
 
 async function handler(m, { sock, conn, usedPrefix = ".", prefix, command = "photolive" }) {

@@ -6,7 +6,7 @@
 ✧ channel: https://whatsapp.com/channel/0029Vb9lh6PC6Zvq7Mq3H40d
 ————–· 「 YT : @ITSME-CUYA 」·–————
  */
-import sharp from "sharp";
+import { processImageWithFfmpeg } from "../../src/lib/system/image-processor.js";
 import config from "../../config.js";
 import axios from "axios";
 import { generateWAMessageFromContent, prepareWAMessageMedia, proto } from "@rexxhayanasi/elaina-baileys";
@@ -159,10 +159,9 @@ async function handler(m, { sock }) {
     if (ppBuffer) {
       let headerMedia = null;
       try {
-        const resized = await sharp(ppBuffer)
-          .resize(300, 300, { fit: "cover" })
-          .jpeg({ quality: 80 })
-          .toBuffer();
+        const resized = await processImageWithFfmpeg(ppBuffer, [
+          "-vf", "scale=300:300:force_original_aspect_ratio=increase,crop=300:300", "-q:v", "5"
+        ]);
         headerMedia = await prepareWAMessageMedia(
           { image: resized },
           { upload: sock.waUploadToServer },

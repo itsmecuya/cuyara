@@ -7,15 +7,12 @@
 ————–· 「 YT : @ITSME-CUYA 」·–————
  */
 import { ElysiaRuntime } from '../../src/lib/system/bridge.js'
-import { execFile } from 'child_process'
-import { promisify } from 'util'
 import fs from 'fs'
 import os from 'os'
 import path from 'path'
+import { runFfmpeg } from '../../src/lib/system/ffmpeg-loader.js'
 
 const DailymotionDL = ElysiaRuntime.DailymotionDL;
-
-  const exec = promisify(execFile);
 
   const pluginConfig = {
     name: "dailymotiondl",
@@ -72,36 +69,27 @@ const DailymotionDL = ElysiaRuntime.DailymotionDL;
 
       if (result.video) {
         const tmpFile = path.join(os.tmpdir(), `dm_${Date.now()}.mp4`);
+        try {
+          await runFfmpeg(
+            ["-y", "-i", result.video, "-c", "copy", "-bsf:a", "aac_adtstoasc", tmpFile],
+            { timeoutMs: 120000 },
+          );
 
-        await exec(
-          "ffmpeg",
-          [
-            "-y",
-            "-i",
-            result.video,
-            "-c",
-            "copy",
-            "-bsf:a",
-            "aac_adtstoasc",
-            tmpFile,
-          ],
-          { timeout: 120000 },
-        );
-
-        const buffer = fs.readFileSync(tmpFile);
-        fs.unlinkSync(tmpFile);
-
-        await sock.sendMessage(
-          m.chat,
-          {
-            document: buffer,
-            mimetype: "video/mp4",
-            fileName:
-              (result.title || "video").replace(/[<>:"/\\|?*]/g, "") + ".mp4",
-            caption,
-          },
-          { quoted: m },
-        );
+          const buffer = fs.readFileSync(tmpFile);
+          await sock.sendMessage(
+            m.chat,
+            {
+              document: buffer,
+              mimetype: "video/mp4",
+              fileName:
+                (result.title || "video").replace(/[<>:"/\\|?*]/g, "") + ".mp4",
+              caption,
+            },
+            { quoted: m },
+          );
+        } finally {
+          fs.rmSync(tmpFile, { force: true });
+        }
       }
 
       m.react("✅");

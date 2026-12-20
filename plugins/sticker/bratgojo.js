@@ -13,14 +13,11 @@ import path from 'path'
 import fetch from 'node-fetch'
 import fsp from 'fs/promises'
 import os from 'os'
-import { execFile } from 'child_process'
-import { promisify } from 'util'
+import { runFfmpeg } from '../../src/lib/system/ffmpeg-loader.js'
 
 const config = ElysiaRuntime.config;
 const te = ElysiaRuntime.te;
 const f = ElysiaRuntime.f;
-
-  const execFileAsync = promisify(execFile);
 
   const pluginConfig = {
     name: "bratgojo",
@@ -341,7 +338,7 @@ const f = ElysiaRuntime.f;
       outputPath
     ];
 
-    await execFileAsync("ffmpeg", args, { maxBuffer: 1024 * 1024 * 10 });
+    await runFfmpeg(args, { maxBuffer: 1024 * 1024 * 10 });
   }
 
   async function createBratVideo(text, template) {

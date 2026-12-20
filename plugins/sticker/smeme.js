@@ -11,18 +11,13 @@ import fs from "node:fs/promises";
 import fsc from "node:fs";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
 import axios from "axios";
-import sharp from "sharp";
 import webp from "node-webpmux";
 import { createCanvas, loadImage, GlobalFonts } from "@napi-rs/canvas";
-import ffmpegInstaller from "@ffmpeg-installer/ffmpeg";
+import { runFfmpeg } from "../../src/lib/system/ffmpeg-loader.js";
 import config from "../../config.js";
 import { ElysiaRuntime } from "../../src/lib/system/bridge.js";
 
-const execFileAsync = promisify(execFile);
-const FFMPEG_BIN = ffmpegInstaller?.path || "ffmpeg";
 const webp2mp4 = ElysiaRuntime.webp2mp4;
 const { prepareWAMessageMedia, proto, downloadContentFromMessage } = baileys;
 
@@ -468,17 +463,32 @@ async function fetchBufferIfUrl(out) {
   return null;
 }
 
-async function makeStaticMemeWebp(imgBuf, overlayPng) {
-  const base = await sharp(imgBuf)
-    .rotate()
-    .resize(512, 512, { fit: "contain", background: { r: 0, g: 0, b: 0, alpha: 0 } })
-    .png()
-    .toBuffer();
+function isAnimatedWebpBuffer(buffer) {
+  if (!Buffer.isBuffer(buffer) || buffer.length < 20 || buffer.toString("ascii", 0, 4) !== "RIFF" || buffer.toString("ascii", 8, 12) !== "WEBP") return false;
+  let offset = 12;
+  while (offset + 8 <= buffer.length) {
+    const chunk = buffer.toString("ascii", offset, offset + 4);
+    const size = buffer.readUInt32LE(offset + 4);
+    if (chunk === "ANIM" || chunk === "ANMF") return true;
+    const next = offset + 8 + size + (size & 1);
+    if (next <= offset || next > buffer.length) break;
+    offset = next;
+  }
+  return false;
+}
 
-  return sharp(base)
-    .composite([{ input: overlayPng, top: 0, left: 0 }])
-    .webp({ quality: 88 })
-    .toBuffer();
+async function makeStaticMemeWebp(imgBuf, overlayPng) {
+  const image = await loadImage(imgBuf);
+  const overlay = await loadImage(overlayPng);
+  const canvas = createCanvas(512, 512);
+  const ctx = canvas.getContext("2d");
+  const scale = Math.min(512 / image.width, 512 / image.height);
+  const width = image.width * scale;
+  const height = image.height * scale;
+  ctx.clearRect(0, 0, 512, 512);
+  ctx.drawImage(image, (512 - width) / 2, (512 - height) / 2, width, height);
+  ctx.drawImage(overlay, 0, 0, 512, 512);
+  return canvas.toBuffer("image/webp", { quality: 88 });
 }
 
 async function makeAnimatedMemeWebp(mp4Buf, overlayPng, tempDir, tmpId) {
@@ -496,9 +506,7 @@ async function makeAnimatedMemeWebp(mp4Buf, overlayPng, tempDir, tmpId) {
           ? `scale=${size}:${size}:force_original_aspect_ratio=increase:flags=lanczos,crop=${size}:${size},scale=512:512:flags=bilinear`
           : `scale=512:512:force_original_aspect_ratio=increase:flags=lanczos,crop=512:512`;
       const fc = `[0:v]setpts=PTS-STARTPTS,fps=${fps},${scaleChain},setsar=1[bg];[bg][1:v]overlay=0:0:format=auto[v]`;
-      await execFileAsync(
-        FFMPEG_BIN,
-        [
+      await runFfmpeg([
           "-y",
           "-i",
           inVid,
@@ -526,9 +534,7 @@ async function makeAnimatedMemeWebp(mp4Buf, overlayPng, tempDir, tmpId) {
           "default",
           "-an",
           outWebp,
-        ],
-        { timeout: 120000 },
-      );
+        ], { timeoutMs: 120000 });
       return await fs.readFile(outWebp);
     };
 
@@ -558,9 +564,7 @@ async function extractOggFromVideo(mp4Buf, tempDir, tmpId) {
   const outOgg = path.join(tempDir, `smeme_ao_${tmpId}.ogg`);
   await fs.writeFile(inVid, mp4Buf);
   try {
-    await execFileAsync(
-      FFMPEG_BIN,
-      [
+    await runFfmpeg([
         "-y",
         "-i",
         inVid,
@@ -580,9 +584,7 @@ async function extractOggFromVideo(mp4Buf, tempDir, tmpId) {
         "-f",
         "ogg",
         outOgg,
-      ],
-      { timeout: 60000 },
-    );
+      ], { timeoutMs: 60000 });
     const buf = await fs.readFile(outOgg);
     return buf.length > 200 ? buf : null;
   } catch {
@@ -654,14 +656,9 @@ async function handler(m, { sock, text, prefix, command }) {
     );
     const isVideo = Boolean(!isSticker && (target.isVideo || target.type === "videoMessage" || /video|gif/i.test(mime)));
 
-    // Deteksi apakah stiker animasi (cek metadata sharp pages > 1 atau flag isAnimated)
+    // WebP animation uses ANIM/ANMF RIFF chunks; detect without a desktop image addon.
     let isAnimated = Boolean(isVideo || target.isAnimated || target.msg?.isAnimated);
-    if (isSticker && !isAnimated) {
-      try {
-        const meta = await sharp(mediaBuf, { animated: true }).metadata();
-        if (meta.pages && meta.pages > 1) isAnimated = true;
-      } catch {}
-    }
+    if (isSticker && !isAnimated) isAnimated = isAnimatedWebpBuffer(mediaBuf);
 
     // Ambil audio jika stiker bersuara
     const stickerAudio = isSticker ? await extractStickerAudio(target, sock, m.chat) : null;

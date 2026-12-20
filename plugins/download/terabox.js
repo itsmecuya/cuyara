@@ -10,13 +10,10 @@ import { ElysiaRuntime } from '../../src/lib/system/bridge.js'
 import path from 'path'
 import fs from 'fs'
 import axios from 'axios'
-import os, { tmpdir } from 'os'
-import { execFile } from 'child_process'
-import { promisify } from 'util'
+import os from 'os'
+import { runFfmpeg } from '../../src/lib/system/ffmpeg-loader.js'
 
 const TeraBoxDL = ElysiaRuntime.TeraBoxDL;
-
-  const exec = promisify(execFile);
 
   const pluginConfig = {
     name: "terabox",
@@ -73,36 +70,27 @@ const TeraBoxDL = ElysiaRuntime.TeraBoxDL;
 
       if (result.stream_url && result.stream_url.endsWith(".m3u8")) {
         const tmpFile = path.join(os.tmpdir(), `tb_${Date.now()}.mp4`);
+        try {
+          await runFfmpeg(
+            ["-y", "-i", result.stream_url, "-c", "copy", "-bsf:a", "aac_adtstoasc", tmpFile],
+            { timeoutMs: 120000 },
+          );
 
-        await exec(
-          "ffmpeg",
-          [
-            "-y",
-            "-i",
-            result.stream_url,
-            "-c",
-            "copy",
-            "-bsf:a",
-            "aac_adtstoasc",
-            tmpFile,
-          ],
-          { timeout: 120000 },
-        );
-
-        const buffer = fs.readFileSync(tmpFile);
-        fs.unlinkSync(tmpFile);
-
-        await sock.sendMessage(
-          m.chat,
-          {
-            document: buffer,
-            mimetype: "video/mp4",
-            fileName:
-              (result.file_name || "video").replace(/[<>:"/\\|?*]/g, "") + ".mp4",
-            caption,
-          },
-          { quoted: m },
-        );
+          const buffer = fs.readFileSync(tmpFile);
+          await sock.sendMessage(
+            m.chat,
+            {
+              document: buffer,
+              mimetype: "video/mp4",
+              fileName:
+                (result.file_name || "video").replace(/[<>:"/\\|?*]/g, "") + ".mp4",
+              caption,
+            },
+            { quoted: m },
+          );
+        } finally {
+          fs.rmSync(tmpFile, { force: true });
+        }
       } else if (result.download_url) {
         const res = await axios.get(result.download_url, {
           responseType: "arraybuffer",

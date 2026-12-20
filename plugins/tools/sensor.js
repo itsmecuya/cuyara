@@ -6,7 +6,7 @@
 ✧ channel: https://whatsapp.com/channel/0029Vb9lh6PC6Zvq7Mq3H40d
 ————–· 「 YT : @ITSME-CUYA 」·–————
  */
-import sharp from "sharp";
+import { processImageWithFfmpeg, probeImageWithFfmpeg } from "../../src/lib/system/image-processor.js";
 
 const pluginConfig = {
   name: "sensor",
@@ -61,28 +61,13 @@ async function handler(m, { sock, args, prefix }) {
       return m.reply("❌ Gagal mengunduh foto.");
     }
 
-    const rotated = await sharp(imgBuf).rotate().toBuffer();
-    const meta = await sharp(rotated).metadata();
+    const meta = await probeImageWithFfmpeg(imgBuf);
     const W = meta.width || 800;
     const H = meta.height || 800;
-
-    let outBuf;
-    if (mode === "pixel") {
-      const tinyW = Math.max(10, Math.round(W / level));
-      const tinyH = Math.max(10, Math.round(H / level));
-      const tiny = await sharp(rotated)
-        .resize(tinyW, tinyH, { fit: "fill", kernel: sharp.kernel.nearest })
-        .toBuffer();
-      outBuf = await sharp(tiny)
-        .resize(W, H, { fit: "fill", kernel: sharp.kernel.nearest })
-        .jpeg({ quality: 90 })
-        .toBuffer();
-    } else {
-      outBuf = await sharp(rotated)
-        .blur(level)
-        .jpeg({ quality: 90 })
-        .toBuffer();
-    }
+    const filter = mode === "pixel"
+      ? `scale=${Math.max(10, Math.round(W / level))}:${Math.max(10, Math.round(H / level))}:flags=area,scale=${W}:${H}:flags=neighbor`
+      : `boxblur=${level}:1`;
+    const outBuf = await processImageWithFfmpeg(imgBuf, ["-vf", filter, "-q:v", "3"]);
 
     await sock.sendMessage(
       m.chat,

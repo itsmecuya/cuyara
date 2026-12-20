@@ -9,10 +9,9 @@
 import fs from 'fs'
 import os from 'os'
 import path from 'path'
-import { spawn } from 'child_process'
-import sharp from 'sharp'
 import archiver from 'archiver'
-import ffmpegInstaller from '@ffmpeg-installer/ffmpeg'
+import { runFfmpeg } from '../../src/lib/system/ffmpeg-loader.js'
+import { processImageWithFfmpeg, probeImageWithFfmpeg } from '../../src/lib/system/image-processor.js'
 
 const pluginConfig = {
     name: "kumpul",
@@ -30,7 +29,6 @@ const pluginConfig = {
     isEnabled: true
 }
 
-const FFMPEG_BIN = ffmpegInstaller?.path || 'ffmpeg'
 
 function pdfEscape(str) {
   return String(str || '')
@@ -373,41 +371,27 @@ const du = {
 
 const io = {
   async blurFit(buffer, W = 1280, H = 720) {
-    const bg = await sharp(buffer, { failOn: 'none' }).rotate().resize(W, H, { fit: 'cover' }).blur(24).modulate({ brightness: 0.7 }).jpeg({ quality: 85 }).toBuffer()
-    const fg = await sharp(buffer, { failOn: 'none' }).rotate().resize(W, H, { fit: 'inside' }).png().toBuffer()
-    return sharp(bg).composite([{ input: fg, gravity: 'center' }]).jpeg({ quality: 90 }).toBuffer()
+    const filter = `[0:v]split[bg0][fg0];[bg0]scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},boxblur=24:1,eq=brightness=-0.12[bg];[fg0]scale=${W}:${H}:force_original_aspect_ratio=decrease[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2:format=auto,format=yuv420p[outv]`;
+    return processImageWithFfmpeg(buffer, ['-filter_complex', filter, '-map', '[outv]', '-q:v', '3']);
   }
 }
 
 const ffm = {
-  runMulti(buffers, outExt, buildArgs, timeout = 240000) {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'elysia-pool-'))
+  async runMulti(buffers, outExt, buildArgs, timeout = 240000) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'elysia-pool-'));
     const ins = buffers.map((b, i) => {
-      const p = path.join(dir, `in_${i}`)
-      fs.writeFileSync(p, b)
-      return p
-    })
-    const outFile = path.join(dir, `out.${outExt}`)
-    const args = ['-y', ...buildArgs(ins, outFile)]
-    return new Promise((resolve, reject) => {
-      const proc = spawn(FFMPEG_BIN, args)
-      let err = ''
-      const timer = setTimeout(() => proc.kill('SIGKILL'), timeout)
-      proc.stderr.on('data', (d) => { err += d.toString() })
-      proc.on('error', (e) => { clearTimeout(timer); fs.rmSync(dir, { recursive: true, force: true }); reject(e) })
-      proc.on('close', (code) => {
-        clearTimeout(timer)
-        try {
-          if (code !== 0 || !fs.existsSync(outFile)) throw new Error(err.split('\n').slice(-3).join(' ') || 'FFmpeg gagal memproses media.')
-          const res = fs.readFileSync(outFile)
-          fs.rmSync(dir, { recursive: true, force: true })
-          resolve(res)
-        } catch (e) {
-          fs.rmSync(dir, { recursive: true, force: true })
-          reject(e)
-        }
-      })
-    })
+      const p = path.join(dir, `in_${i}`);
+      fs.writeFileSync(p, b);
+      return p;
+    });
+    const outFile = path.join(dir, `out.${outExt}`);
+    try {
+      await runFfmpeg(['-y', ...buildArgs(ins, outFile)], { timeoutMs: timeout });
+      if (!fs.existsSync(outFile)) throw new Error('FFmpeg gagal menghasilkan output media.');
+      return fs.readFileSync(outFile);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   }
 }
 
@@ -513,8 +497,8 @@ const specs = {
       need(items, 1, 'gambar')
       const jpegPages = []
       for (const it of items) {
-        const jpg = await sharp(it.buffer, { failOn: 'none' }).rotate().flatten({ background: '#ffffff' }).jpeg({ quality: 90 }).toBuffer()
-        const meta = await sharp(jpg).metadata()
+        const meta = await probeImageWithFfmpeg(it.buffer)
+        const jpg = await processImageWithFfmpeg(it.buffer, ['-vf', 'format=yuvj420p', '-q:v', '3'])
         jpegPages.push({ jpg, width: meta.width || 800, height: meta.height || 1000 })
       }
       const out = await buildPdfFromJpegsPure(jpegPages)
@@ -535,13 +519,19 @@ const specs = {
       const gap = 14
       const W = cols * cell + (cols + 1) * gap
       const H = rows * cell + (rows + 1) * gap
-      const comps = []
-      for (let i = 0; i < list.length; i++) {
-        const t = await sharp(list[i].buffer, { failOn: 'none' }).rotate().resize(cell, cell, { fit: 'cover', position: 'attention' }).jpeg({ quality: 90 }).toBuffer()
-        comps.push({ input: t, left: gap + (i % cols) * (cell + gap), top: gap + Math.floor(i / cols) * (cell + gap) })
-      }
-      const img = await sharp({ create: { width: W, height: H, channels: 3, background: '#ffffff' } }).composite(comps).jpeg({ quality: 92 }).toBuffer()
-      return { image: img, caption: `🖼️ Kolase ${list.length} foto (${cols}×${rows})` }
+      const collageBuffer = await ffm.runMulti(list.map((item) => item.buffer), 'jpg', (ins, out) => {
+        const filters = [];
+        const layout = [];
+        ins.forEach((input, i) => {
+          filters.push(`[${i}:v]scale=${cell}:${cell}:force_original_aspect_ratio=increase,crop=${cell}:${cell}[v${i}]`);
+          const x = gap + (i % cols) * (cell + gap);
+          const y = gap + Math.floor(i / cols) * (cell + gap);
+          layout.push(`${x}_${y}`);
+        });
+        filters.push(`${ins.map((_, i) => `[v${i}]`).join('')}xstack=inputs=${ins.length}:layout=${layout.join('|')}:fill=white,format=yuv420p[outv]`);
+        return [...ins.flatMap((input) => ['-i', input]), '-filter_complex', filters.join(';'), '-map', '[outv]', '-frames:v', '1', '-q:v', '2', out];
+      })
+      return { image: collageBuffer, caption: `🖼️ Kolase ${list.length} foto (${cols}×${rows})` }
     }
   },
   slideshow: {

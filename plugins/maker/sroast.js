@@ -8,7 +8,6 @@
  */
 import { ElysiaRuntime } from '../../src/lib/system/bridge.js'
 import axios from 'axios'
-import sharp from 'sharp'
 import { createCanvas, GlobalFonts } from '@napi-rs/canvas'
 
 const config = ElysiaRuntime.config;

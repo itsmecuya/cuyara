@@ -6,14 +6,12 @@
 ✧ channel: https://whatsapp.com/channel/0029Vb9lh6PC6Zvq7Mq3H40d
 ————–· 「 YT : @ITSME-CUYA 」·–————
  */
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
+import { runFfmpeg } from "../system/ffmpeg-loader.js";
 import { randomBytes } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
 
-const execFileAsync = promisify(execFile);
 
 export async function runAudioEffect(m, sock, filterStr, label) {
   const q = m.quoted || m;
@@ -29,7 +27,7 @@ export async function runAudioEffect(m, sock, filterStr, label) {
     const buf = await q.download?.();
     if (!buf?.length) throw new Error("Gagal mengunduh audio.");
     await fs.writeFile(inPath, buf);
-    await execFileAsync("ffmpeg", ["-y", "-i", inPath, "-vn", "-af", filterStr, "-b:a", "128k", outPath]);
+    await runFfmpeg(["-y", "-i", inPath, "-vn", "-af", filterStr, "-b:a", "128k", outPath]);
     const out = await fs.readFile(outPath);
     await sock.sendMessage(m.chat, { audio: out, mimetype: "audio/mpeg", ptt: false }, { quoted: m });
     await m.react?.("✅").catch(() => {});

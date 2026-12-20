@@ -19,12 +19,86 @@ addCheck("Bot runtime", fs.existsSync(path.join(root, "bot-runtime.js")), "bot-r
 
 const nativeDeps = [
   { name: "sharp", abiRisk: "high", reason: "Requires libvips/arm64-v8a prebuild or pure-JS fallback" },
-  { name: "@napi-rs/canvas", abiRisk: "high", reason: "Requires Android NDK arm64-v8a Skia binary" },
+  { name: "@napi-rs/canvas", abiRisk: "supported", reason: "Official @napi-rs/canvas-android-arm64 Skia addon is pinned and preserved in the Android bundle" },
   { name: "@roamhq/wrtc", abiRisk: "high", reason: "WebRTC native addon unsupported on stock nodejs-mobile" },
   { name: "ffmpeg-static", abiRisk: "high", reason: "Linux x64 binary bundled; needs Android ffmpeg-kit/arm64 binary" },
   { name: "@ffmpeg-installer/ffmpeg", abiRisk: "high", reason: "Linux binary bundled; needs Android ffmpeg-kit/arm64 binary" },
 ];
-const presentNative = nativeDeps.filter((d) => pkg.dependencies?.[d.name]);
+const presentNative = nativeDeps.filter((d) => pkg.dependencies?.[d.name] && d.name !== "@napi-rs/canvas");
+
+const lockPath = path.join(root, "package-lock.json");
+const lock = fs.existsSync(lockPath) ? JSON.parse(fs.readFileSync(lockPath, "utf8")) : null;
+const canvasVersion = lock?.packages?.["node_modules/@napi-rs/canvas"]?.version;
+const androidCanvas = lock?.packages?.["node_modules/@napi-rs/canvas-android-arm64"];
+const androidCanvasReady = Boolean(
+  canvasVersion && androidCanvas?.version === canvasVersion &&
+  androidCanvas?.cpu?.includes("arm64") && androidCanvas?.os?.includes("android")
+);
+addCheck(
+  "NAPI Canvas Android ARM64 binary",
+  androidCanvasReady,
+  androidCanvasReady
+    ? `@napi-rs/canvas ${canvasVersion} has matching Android ARM64 addon ${androidCanvas.version}`
+    : "Missing or mismatched @napi-rs/canvas-android-arm64 entry in package-lock.json",
+);
+
+// Scan application source for eager imports of desktop-only native addons.
+// Android packaging deliberately strips these binaries; a static import can
+// prevent the entire plugin registry from loading before a command is invoked.
+const sourceRoots = ["plugins", "src"];
+const sourceExtensions = new Set([".js", ".mjs", ".cjs", ".ts", ".mts", ".cts"]);
+const forbiddenPackages = [
+  "sharp",
+  "@roamhq/wrtc",
+  "ffmpeg-static",
+  "@ffmpeg-installer/ffmpeg",
+];
+const eagerNativeImports = [];
+const directFfmpegExecutions = [];
+function walkSource(dir) {
+  if (!fs.existsSync(dir)) return;
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (entry.name === "node_modules" || entry.name.startsWith(".")) continue;
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      walkSource(full);
+      continue;
+    }
+    if (!entry.isFile() || !sourceExtensions.has(path.extname(entry.name))) continue;
+    const source = fs.readFileSync(full, "utf8");
+    for (const dependency of forbiddenPackages) {
+      const escaped = dependency.replaceAll(".", "\\.");
+      const eagerPattern = new RegExp(
+        "import\\s+[^\\n;]*?from\\s*['\\\"]" + escaped + "(?:/[^'\\\"]*)?['\\\"]",
+      );
+      const sideEffectPattern = new RegExp("import\\s*['\\\"]" + escaped + "(?:/[^'\\\"]*)?['\\\"]");
+      const commonJsPattern = new RegExp("require\\s*\\(\\s*['\\\"]" + escaped + "(?:/[^'\\\"]*)?['\\\"]\\s*\\)");
+      if (eagerPattern.test(source) || sideEffectPattern.test(source) || commonJsPattern.test(source)) eagerNativeImports.push(`${full}: ${dependency}`);
+    }
+    // Catch commands that bypass the shared FFmpeg resolver entirely.
+    // Android has no desktop ffmpeg executable in PATH; route these calls
+    // through executeNativeFfmpeg() or a platform-aware adapter.
+    const directFfmpegPattern = /\b(?:spawn|exec|execFile|execFileAsync|execFileSync|spawnSync)\s*\(\s*(['"`])ffmpeg\1/;
+    if (directFfmpegPattern.test(source)) directFfmpegExecutions.push(full);
+  }
+}
+for (const rootDir of sourceRoots) walkSource(path.join(root, rootDir));
+addCheck(
+  "No eager desktop-native imports",
+  eagerNativeImports.length === 0,
+  eagerNativeImports.length
+    ? eagerNativeImports.join("; ")
+    : "No static imports of stripped Sharp/WebRTC/desktop FFmpeg packages in plugins/ or src/",
+);
+
+addCheck(
+  "No direct desktop FFmpeg process calls",
+  directFfmpegExecutions.length === 0,
+  directFfmpegExecutions.length
+    ? directFfmpegExecutions.join("; ")
+    : "No direct spawn/exec calls targeting desktop ffmpeg in plugins/ or src/",
+);
+
 addCheck(
   "Native dependency audit",
   true,
@@ -60,6 +134,16 @@ if (fs.existsSync(wfPath)) {
   const hasPush = /^\s*push:/m.test(wf);
   const hasDispatch = wf.includes("workflow_dispatch");
   addCheck("GitHub Actions workflow", hasPush && hasDispatch, "Scoped push Debug validation plus manual Debug/Release controls");
+  const preservesAndroidCanvas =
+    wf.includes("@napi-rs/canvas-android-arm64") &&
+    wf.includes('! -path "$DEST/node_modules/@napi-rs/canvas-android-arm64/*"');
+  addCheck(
+    "Android bundle preserves NAPI Canvas addon",
+    preservesAndroidCanvas,
+    preservesAndroidCanvas
+      ? "Android Skia .node payload is retained while desktop platform binaries are stripped"
+      : "Android Canvas binary preservation rule is missing",
+  );
 }
 
 const nativeWfPath = path.join(root, ".github/workflows/build-node-android-arm64.yml");

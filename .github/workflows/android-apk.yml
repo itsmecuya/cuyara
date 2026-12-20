@@ -92,17 +92,31 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Resolve trusted FFmpegKitNext artifact from main for pull-request validation
+        if: ${{ github.event_name == 'pull_request' }}
+        id: ffmpegkitnext
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          RUN_ID="$(gh run list --workflow build-ffmpegkitnext-android.yml --branch main --status success --limit 10 --json databaseId,conclusion --jq '[.[] | select(.conclusion == "success")][0].databaseId // empty')"
+          if [[ -z "$RUN_ID" ]]; then
+            echo "::error::No successful trusted main FFmpegKitNext build artifact is available."
+            exit 1
+          fi
+          echo "Using trusted main FFmpegKitNext artifact from run $RUN_ID"
+          echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
+
       - name: Download official FFmpegKitNext Android AAR
-        if: ${{ github.event_name == 'workflow_run' }}
+        if: ${{ github.event_name == 'workflow_run' || github.event_name == 'pull_request' }}
         uses: actions/download-artifact@v4
         with:
           name: ffmpeg-kit-next-android-maven-arm64-v9.0.0
           path: android/ffmpegkitnext-maven
-          run-id: ${{ github.event.workflow_run.id }}
+          run-id: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.id || steps.ffmpegkitnext.outputs.run_id }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Verify optional FFmpegKitNext local Maven repository
-        if: ${{ github.event_name == 'workflow_run' }}
+        if: ${{ github.event_name == 'workflow_run' || github.event_name == 'pull_request' }}
         run: |
           test -s android/ffmpegkitnext-maven/com/arthenica/ffmpeg-kit-next/9.0.0/ffmpeg-kit-next-9.0.0.aar
           echo "Official FFmpegKitNext AAR is ready for Gradle packaging."
@@ -278,19 +292,33 @@ jobs:
           # Install pure-JS production dependencies cleanly inside the bundle without running host native build scripts
           (cd "$DEST" && npm ci --omit=dev --ignore-scripts --no-audit --no-fund)
           rm -f "$DEST/package-lock.json"
-          # Remove desktop/Linux x64 native addon packages (loaders degrade gracefully on Android)
+          # Keep the NAPI Canvas JS loader and its official Android ARM64 Skia addon.
+          # npm ci runs on Linux CI, so explicitly fetch the exact Android binary version
+          # recorded by the root lockfile instead of accidentally bundling Linux Skia.
+          CANVAS_ANDROID_VERSION="$(node -e "const l=require('./package-lock.json'); const p=l.packages?.['node_modules/@napi-rs/canvas-android-arm64']; if(!p?.version) process.exit(1); process.stdout.write(p.version)")"
+          CANVAS_TARBALL_NAME="$(npm pack --silent "@napi-rs/canvas-android-arm64@$CANVAS_ANDROID_VERSION" --pack-destination "$RUNNER_TEMP")"
+          CANVAS_TARBALL="$RUNNER_TEMP/$CANVAS_TARBALL_NAME"
+          test -s "$CANVAS_TARBALL"
+          rm -rf "$DEST/node_modules/@napi-rs/canvas-android-arm64"
+          mkdir -p "$DEST/node_modules/@napi-rs/canvas-android-arm64"
+          tar -xzf "$CANVAS_TARBALL" -C "$DEST/node_modules/@napi-rs/canvas-android-arm64" --strip-components=1
+          CANVAS_NATIVE="$(find "$DEST/node_modules/@napi-rs/canvas-android-arm64" -type f -name "*.node" -print -quit)"
+          test -n "$CANVAS_NATIVE"
+          file "$CANVAS_NATIVE" | grep -qi "Android.*ARM aarch64\|ARM aarch64"
+          # Remove only desktop native packages. Preserve @napi-rs/canvas and Android ARM64.
           rm -rf \
             "$DEST/node_modules/sharp" \
             "$DEST/node_modules/@img" \
-            "$DEST/node_modules/@napi-rs/canvas" \
-            "$DEST/node_modules/@napi-rs/canvas-"* \
+            "$DEST/node_modules/@napi-rs/canvas-darwin-"* \
+            "$DEST/node_modules/@napi-rs/canvas-linux-"* \
+            "$DEST/node_modules/@napi-rs/canvas-win32-"* \
             "$DEST/node_modules/@ffmpeg-installer" \
             "$DEST/node_modules/ffmpeg-static" \
             "$DEST/node_modules/@roamhq/wrtc" \
             "$DEST/node_modules/@roamhq/wrtc-"*
-          # Strip known native-addon files and any remaining Linux x86-64 ELF payloads
-          # from the JS bundle. The Android runtime is supplied separately as ARM64 libnode.so.
-          find "$DEST" -type f \( -name "*.node" -o -name "*.dll" -o -name "*.dylib" -o -name "*.exe" \) -delete
+          # Remove unrelated native addons but keep the Android Skia addon.
+          find "$DEST" -type f \( -name "*.dll" -o -name "*.dylib" -o -name "*.exe" \) -delete
+          find "$DEST" -type f -name "*.node" ! -path "$DEST/node_modules/@napi-rs/canvas-android-arm64/*" -delete
           while IFS= read -r -d '' candidate; do
             description="$(file -b "$candidate" 2>/dev/null || true)"
             if [[ "$description" == *"ELF 64-bit LSB"* && "$description" == *"x86-64"* ]]; then

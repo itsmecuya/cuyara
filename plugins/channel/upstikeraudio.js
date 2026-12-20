@@ -8,8 +8,7 @@
  */
 import * as baileys from "@rexxhayanasi/elaina-baileys";
 import { randomBytes } from "node:crypto";
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
+import { runFfmpeg } from "../../src/lib/system/ffmpeg-loader.js";
 import fs from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
@@ -42,7 +41,6 @@ const pluginConfig = {
   isEnabled: true,
 };
 
-const execFileAsync = promisify(execFile);
 const MAX_DURATION = 30;
 
 function patchProtoInstance(p) {
@@ -344,7 +342,7 @@ async function videoToSquareWebp(inPath, outPath) {
   ];
   let webp = null;
   for (const [fps, qv] of profiles) {
-    await execFileAsync("ffmpeg", [
+    await runFfmpeg([
       "-y",
       "-i", inPath,
       "-t", String(MAX_DURATION),
@@ -366,7 +364,7 @@ async function videoToSquareWebp(inPath, outPath) {
 }
 
 async function extractOggOpus(inPath, outPath) {
-  const { stderr } = await execFileAsync("ffmpeg", [
+  const { stderr } = await runFfmpeg([
     "-y",
     "-i", inPath,
     "-vn",

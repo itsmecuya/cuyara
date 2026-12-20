@@ -8,7 +8,7 @@
  */
 import fs from "fs";
 import path from "path";
-import { spawn } from "child_process";
+import { runFfmpeg } from "../system/ffmpeg-loader.js";
 import { createHash } from "crypto";
 import { getRuntimeTempDir } from "../system/runtime-env.js";
 
@@ -37,8 +37,8 @@ export async function convertToVoiceNote(audioPath) {
 
   fs.mkdirSync(tempDir, { recursive: true });
 
-  return new Promise((resolve, reject) => {
-    const ffmpeg = spawn("ffmpeg", [
+  try {
+    await runFfmpeg([
       "-hide_banner", "-loglevel", "error", "-y",
       "-i", inputPath,
       "-vn",
@@ -50,20 +50,13 @@ export async function convertToVoiceNote(audioPath) {
       "-ar", "48000",
       "-application", "voip",
       outputPath,
-    ], { stdio: ["ignore", "ignore", "pipe"] });
-
-    let errorText = "";
-    ffmpeg.stderr.on("data", (chunk) => { errorText += chunk.toString(); });
-    ffmpeg.once("error", (error) => {
-      reject(new Error(`Gagal menjalankan FFmpeg: ${error.message}`));
-    });
-    ffmpeg.once("close", (code) => {
-      if (code === 0 && fs.existsSync(outputPath) && fs.statSync(outputPath).size > 0) {
-        resolve(outputPath);
-      } else {
-        try { if (fs.existsSync(outputPath)) fs.unlinkSync(outputPath); } catch {}
-        reject(new Error(`Konversi VN gagal${errorText ? `: ${errorText.trim()}` : ""}`));
-      }
-    });
-  });
+    ], { timeoutMs: 5 * 60 * 1000 });
+    if (!fs.existsSync(outputPath) || fs.statSync(outputPath).size === 0) {
+      throw new Error("FFmpeg selesai tanpa menghasilkan file VN.");
+    }
+    return outputPath;
+  } catch (error) {
+    try { if (fs.existsSync(outputPath)) fs.unlinkSync(outputPath); } catch {}
+    throw new Error(`Konversi VN gagal: ${error.message}`);
+  }
 }

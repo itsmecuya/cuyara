@@ -7,7 +7,7 @@
 ————–· 「 YT : @ITSME-CUYA 」·–————
  */
 import axios from 'axios'
-import sharp from 'sharp'
+import { processImageWithFfmpeg } from '../../src/lib/system/image-processor.js'
 import * as cheerio from 'cheerio'
 
 const pluginConfig = {
@@ -215,7 +215,7 @@ async function handler(m, ctx = {}) {
   if (result.thumbnail) {
     try {
       const imgRes = await axios.get(result.thumbnail, { responseType: 'arraybuffer', timeout: 10000 })
-      const jpg = await sharp(Buffer.from(imgRes.data)).jpeg({ quality: 88 }).toBuffer()
+      const jpg = await processImageWithFfmpeg(Buffer.from(imgRes.data), ['-q:v', '4'])
       await client.sendMessage(m.chat, { image: jpg, caption }, { quoted: m })
       await m.react('✅')
       return
