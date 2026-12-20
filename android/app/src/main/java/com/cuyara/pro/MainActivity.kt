@@ -175,10 +175,16 @@ class MainActivity : AppCompatActivity() {
           if (!current.startsWith(CuyaraRuntimeManager.LOCAL_BASE_URL)) {
             webView.loadUrl(CuyaraRuntimeManager.LOCAL_BASE_URL)
           }
-        } else if (attempts < 30 && !isFinishing && !isDestroyed) {
+        } else if (attempts < 120 && !isFinishing && !isDestroyed) {
           handler.postDelayed({ pollUntilLocalServerReady(attempts + 1) }, 500L)
         } else {
           polling = false
+          if (!isFinishing && !isDestroyed) {
+            renderNativeStatusPage(
+              "waiting",
+              "Runtime Node.js sudah dimuat, tetapi server lokal CUYARA belum siap setelah 60 detik. Tekan tombol Coba Muat Ulang Runtime untuk mencoba kembali.",
+            )
+          }
         }
       }
     }.start()
@@ -269,6 +275,9 @@ class MainActivity : AppCompatActivity() {
       try {
         ContextCompat.startForegroundService(this@MainActivity, intent)
       } catch (_: Exception) {}
+      handler.postDelayed({
+        if (!isFinishing && !isDestroyed) checkNativeRuntimeInBackground()
+      }, 1500L)
     }
 
     @JavascriptInterface
