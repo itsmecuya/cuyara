@@ -464,3 +464,34 @@ test("all audio-effect plugins use the shared native FFmpeg runner and private t
     assert.doesNotMatch(source, /child_process|exec\s*\(|process\.cwd\(\).*database.*tmp/, name);
   }
 });
+
+test("video metadata inspection uses FFmpegKit instead of desktop ffprobe", async () => {
+  const fs = await import("node:fs");
+  const source = fs.readFileSync("plugins/tools/cekvideo.js", "utf8");
+  assert.match(source, /runFfmpeg/);
+  assert.match(source, /getRuntimeTempDir\('tmp'\)/);
+  assert.doesNotMatch(source, /node:child_process|ffprobe|execPromise|os\.tmpdir\(\)/);
+});
+
+test("remaining sticker and download media tools use app-private temporary storage", async () => {
+  const fs = await import("node:fs");
+  const cases = [
+    ["plugins/sticker/tovideo.js", /getRuntimeTempDir\("tmp"\)/],
+    ["plugins/sticker/sticker2.js", /getRuntimeTempDir\("tmp"\)/],
+    ["plugins/sticker/bratvid.js", /getRuntimeTempDir\('tmp'\)/],
+    ["plugins/sticker/bratgojo.js", /getRuntimeTempDir\("tmp"\)/],
+    ["plugins/sticker/smeme.js", /getRuntimeTempDir\("tmp"\)/],
+    ["plugins/convert/compressvid.js", /getRuntimeTempDir\('tmp'\)/],
+    ["plugins/tools/remini.js", /getRuntimeTempDir\('tmp'\)/],
+    ["plugins/tools/kompres.js", /getRuntimeTempDir\("tmp"\)/],
+    ["plugins/tools/tohd.js", /getRuntimeTempDir\('tmp'\)/],
+    ["plugins/premium/swhd.js", /getRuntimeTempDir\("tmp"\)/],
+    ["plugins/download/dailymotiondl.js", /getRuntimeTempDir\('tmp'\)/],
+    ["plugins/download/terabox.js", /getRuntimeTempDir\('tmp'\)/],
+  ];
+  for (const [file, expected] of cases) {
+    const source = fs.readFileSync(file, "utf8");
+    assert.match(source, expected, file);
+    assert.doesNotMatch(source, /os\.tmpdir\(\)|process\.cwd\(\).*storage.*temp/, file);
+  }
+});
