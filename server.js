@@ -1,6 +1,7 @@
 import http from "http";
 import fs from "fs";
 import path from "path";
+import { getPluginLoadDiagnostics } from "./src/lib/core/plugins.js";
 import {
   bootRuntime,
   botEvents,
@@ -521,6 +522,22 @@ const server = http.createServer(async (req, res) => {
       if (!requireAuth(req, res)) return;
       return sendJson(res, 200, { ok: true, plugins: listPlugins() });
     }
+    if (req.method === "GET" && p === "/api/plugins/diagnostics") {
+      if (!requireAuth(req, res)) return;
+      const diagnostics = getPluginLoadDiagnostics();
+      return sendJson(res, 200, {
+        ok: true,
+        scannedFiles: diagnostics.scannedFiles,
+        loadedFiles: diagnostics.loadedFiles,
+        failedFiles: diagnostics.failedFiles.map((item) => ({
+          file: path.relative(process.cwd(), item.file),
+          reason: item.reason,
+        })),
+        commandCollisions: diagnostics.commandCollisions,
+        aliasCollisions: diagnostics.aliasCollisions,
+      });
+    }
+
     if (req.method === "POST" && p === "/api/plugins/toggle") {
       if (!requireAuth(req, res)) return;
       const body = await readBody(req, 64 * 1024);
