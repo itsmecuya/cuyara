@@ -7,6 +7,7 @@
 ————–· 「 YT : @ITSME-CUYA 」·–————
  */
 import { createCanvas, loadImage } from '@napi-rs/canvas'
+import { ElysiaRuntime } from '../../src/lib/system/bridge.js'
 const elysiaGlobal = ElysiaRuntime.elysiaGlobal;
 
 const pluginConfig = {
