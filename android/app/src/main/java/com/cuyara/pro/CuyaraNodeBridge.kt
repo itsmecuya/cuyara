@@ -77,12 +77,15 @@ class CuyaraNodeBridge(
     val token = getOrCreateInternalToken()
     nativeMediaBridge?.close()
     nativeMediaBridge = NativeMediaBridge(context.applicationContext)
+    val mediaEndpoint = nativeMediaBridge!!.startServer()
     val initialized = nativeInit(
       appDir.absolutePath,
       dbDir.absolutePath,
       storageDir.absolutePath,
       sessionDir.absolutePath,
       token,
+      mediaEndpoint.port,
+      mediaEndpoint.token,
     )
     if (!initialized) {
       nativeMediaBridge?.close()
@@ -136,6 +139,8 @@ class CuyaraNodeBridge(
     storageDir: String,
     sessionDir: String,
     internalToken: String,
+    mediaBridgePort: Int,
+    mediaBridgeToken: String,
   ): Boolean
 
   private external fun nativeStartBot(entryScript: String, host: String, port: Int): Int
