@@ -143,3 +143,17 @@ test("audiosticker uses the shared FFmpeg runner and no direct desktop process A
   assert.match(source, /runFfmpeg/);
   assert.doesNotMatch(source, /node:child_process|execFileAsync\s*\(|execFile\s*\(/);
 });
+
+test("voice note conversion uses shared FFmpeg runner instead of desktop spawn", async () => {
+  const fs = await import("node:fs");
+  const source = fs.readFileSync("src/lib/core/vn-audio.js", "utf8");
+  assert.match(source, /runFfmpeg/);
+  assert.doesNotMatch(source, /node:child_process|spawn\s*\(/);
+});
+
+test("audio effects use shared FFmpeg runner instead of desktop execFile", async () => {
+  const fs = await import("node:fs");
+  const source = fs.readFileSync("src/lib/features/elysia-audiofx.js", "utf8");
+  assert.match(source, /runFfmpeg/);
+  assert.doesNotMatch(source, /node:child_process|execFileAsync\s*\(/);
+});
