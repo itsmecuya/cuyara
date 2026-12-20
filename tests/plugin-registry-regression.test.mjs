@@ -18,6 +18,14 @@ test("full plugin scan registers every valid JavaScript module with a callable c
   const loaded = await loadPlugins(path.resolve("plugins"));
   const plugins = getAllPlugins();
   const diagnostics = getPluginLoadDiagnostics();
+  console.log("PLUGIN_DISCOVERY_COUNTS " + JSON.stringify({
+    scanned: diagnostics.scannedFiles,
+    loaded: diagnostics.loadedFiles,
+    failed: diagnostics.failedFiles.length,
+    sampleFailures: diagnostics.failedFiles.slice(0, 12),
+    commandCollisions: diagnostics.commandCollisions.length,
+    aliasCollisions: diagnostics.aliasCollisions.length,
+  }));
 
   assert.ok(loaded >= 1200, `Expected at least 1200 registered plugins, got ${loaded}`);
   assert.equal(plugins.length, loaded);
