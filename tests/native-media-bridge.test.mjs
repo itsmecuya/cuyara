@@ -619,3 +619,18 @@ test("shared FFmpeg runner translates libx264 jobs to MediaCodec before invoking
     else process.env.CUYARA_MEDIA_BRIDGE_TOKEN = oldToken;
   }
 });
+
+
+test("regular sticker commands use the shared Android-native FFmpeg pipeline", async () => {
+  const fs = await import("node:fs");
+  const plugin = fs.readFileSync("plugins/sticker/sticker.js", "utf8");
+  const socket = fs.readFileSync("src/lib/core/socket.js", "utf8");
+  assert.match(plugin, /runFfmpeg/);
+  assert.match(plugin, /getRuntimeTempDir/);
+  assert.doesNotMatch(plugin, /child_process|promisify|execAsync|ffprobe -v/);
+  assert.match(socket, /processImageWithFfmpeg/);
+  assert.match(socket, /runFfmpeg/);
+  assert.doesNotMatch(socket, /getSharp|configureFluentFfmpeg|fluent-ffmpeg/);
+  assert.match(socket, /sock\.sendImageAsSticker[\s\S]*?imageToWebp\(buffer\)/);
+  assert.match(socket, /sock\.sendVideoAsSticker[\s\S]*?videoToWebp\(buffer\)/);
+});
