@@ -44,7 +44,7 @@ test("source tree contains no legacy Archiver 7 default imports or factory calls
   const offenders = [];
   for (const file of files) {
     const source = fs.readFileSync(file, "utf8");
-    if (/import\s+archiver\s+from\s+["']archiver["']/.test(source) || /\barchiver\s*\(\s*["']zip["']/.test(source)) {
+    if (/import\s+archiver\s+from\s+["']archiver["']/.test(source) || /require\(["']archiver["']\)/.test(source) || /\barchiver\s*\(\s*["']zip["']/.test(source)) {
       offenders.push(file);
     }
   }
