@@ -8,7 +8,7 @@
  */
 import { ElysiaRuntime } from '../../src/lib/system/bridge.js'
 import axios from 'axios'
-import sharp from 'sharp'
+import { processAnimatedWebpWithFfmpeg } from '../../src/lib/system/image-processor.js'
 
 const sendStickerPack = ElysiaRuntime.sendStickerPack;
 
@@ -280,10 +280,10 @@ const pluginConfig = {
   async function toStickerWebp(buf) {
     const fmt = detectFormat(buf)
     if (fmt === 'webp') return buf
-    return sharp(buf, { animated: fmt === 'gif' })
-      .resize(512, 512, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
-      .webp()
-      .toBuffer()
+    return processAnimatedWebpWithFfmpeg(buf, [
+      '-vf', 'scale=512:512:force_original_aspect_ratio=decrease:flags=lanczos,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=#00000000,format=yuva420p',
+      '-c:v', 'libwebp', '-lossless', '0', '-quality', '80', '-vsync', '0'
+    ])
   }
 
   async function handler(m, { conn, text, usedPrefix, command }) {
