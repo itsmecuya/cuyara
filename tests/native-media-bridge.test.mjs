@@ -188,3 +188,12 @@ test("tovn and voice plugins use shared FFmpeg runner instead of stripped deskto
     assert.match(source, /finally\s*\{/);
   }
 });
+
+test("SWHD and TOHD video conversion use the shared native FFmpeg runner", async () => {
+  const fs = await import("node:fs");
+  for (const file of ["plugins/premium/swhd.js", "plugins/tools/tohd.js"]) {
+    const source = fs.readFileSync(file, "utf8");
+    assert.match(source, /runFfmpeg/);
+    assert.doesNotMatch(source, /@ffmpeg-installer\/ffmpeg|execFileAsync|child_process|execFile\s*\(/);
+  }
+});
