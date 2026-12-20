@@ -13,8 +13,6 @@ import { promisify } from "node:util";
 import fs from "node:fs/promises";
 import fsSync from "node:fs";
 import path from "node:path";
-import ffmpegStatic from "ffmpeg-static";
-import ffmpegInstaller from "@ffmpeg-installer/ffmpeg";
 import {
   isNativeMediaBridgeConfigured,
   renderNativeStickerCanvas,
@@ -25,10 +23,25 @@ import { renderBratAnimation, hasEmoji } from "../../src/lib/core/brat-emoji.js"
 import { fetchFaaMediaBuffer, fetchTtsOpusBuffer } from "../../src/lib/features/faa-api.js";
 
 const execFileAsync = promisify(execFile);
-const FFMPEG_BIN =
-  (ffmpegStatic && fsSync.existsSync(ffmpegStatic) ? ffmpegStatic : null) ||
-  ffmpegInstaller?.path ||
-  "ffmpeg";
+async function resolveDesktopFfmpegBin() {
+  if (process.platform === "android") {
+    throw new Error("FFmpegKitNext Android bridge belum tersedia; proses media dihentikan dengan aman.");
+  }
+
+  try {
+    const mod = await import("ffmpeg-static");
+    const candidate = mod?.default || mod;
+    if (candidate && fsSync.existsSync(candidate)) return candidate;
+  } catch {}
+
+  try {
+    const mod = await import("@ffmpeg-installer/ffmpeg");
+    const candidate = mod?.default?.path || mod?.path;
+    if (candidate && fsSync.existsSync(candidate)) return candidate;
+  } catch {}
+
+  return "ffmpeg";
+}
 
 async function runFfmpeg(args, options = {}) {
   if (isNativeMediaBridgeConfigured()) {
@@ -37,7 +50,8 @@ async function runFfmpeg(args, options = {}) {
       pollIntervalMs: 300,
     });
   }
-  return execFileAsync(FFMPEG_BIN, args, options);
+  const ffmpegBin = await resolveDesktopFfmpegBin();
+  return execFileAsync(ffmpegBin, args, options);
 }
 
 function wrapBratText(value, maxChars = 16, maxLines = 6) {
@@ -246,7 +260,7 @@ async function renderLocalBratAnimatedWebp(text, outWebpPath, outMp4Path = null)
 
   const buf = await renderBratAnimation(text, {
     format: outMp4Path ? "mp4" : "webp",
-    ffmpegBin: FFMPEG_BIN,
+    ffmpegBin: await resolveDesktopFfmpegBin(),
   });
   await fs.writeFile(outMp4Path || outWebpPath, buf);
   return buf;
