@@ -2145,7 +2145,8 @@ export async function bootRuntime() {
   const pluginsPath = path.join(getAppDir(), "plugins");
   runtime.pluginCount = await loadPlugins(pluginsPath);
   applyDisabledPluginsFromDb();
-  initScheduler(config);
+  // CI unit tests can opt out of long-lived scheduler timers while exercising the runtime core.
+  if (process.env.CUYARA_DISABLE_SCHEDULERS !== "1") initScheduler(config);
   runtime.booted = true;
   pushLog("ok", "plugin", `${runtime.pluginCount} plugins loaded across ${getCategories().length} categories`);
   emitStatus();
