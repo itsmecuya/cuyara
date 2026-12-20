@@ -11,6 +11,7 @@ import path from "path";
 import crypto from "crypto";
 import { runFfmpeg } from "../../src/lib/system/ffmpeg-loader.js";
 import { processImageWithFfmpeg, probeImageWithFfmpeg } from "../../src/lib/system/image-processor.js";
+import { getRuntimeTempDir } from "../../src/lib/system/runtime-env.js";
 
 const pluginConfig = {
   name: "kompres",
@@ -50,7 +51,7 @@ async function compressImage(buf, targetKb = 0) {
 }
 
 async function compressVideo(buf) {
-  const tempDir = path.join(process.cwd(), "storage", "temp");
+  const tempDir = getRuntimeTempDir("tmp");
   fs.mkdirSync(tempDir, { recursive: true });
   const id = crypto.randomBytes(6).toString("hex");
   const inFile = path.join(tempDir, `cmp_in_${id}.mp4`);
