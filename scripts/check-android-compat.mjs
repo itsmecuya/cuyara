@@ -63,7 +63,7 @@ function walkSource(dir) {
     // Catch commands that bypass the shared FFmpeg resolver entirely.
     // Android has no desktop ffmpeg executable in PATH; route these calls
     // through executeNativeFfmpeg() or a platform-aware adapter.
-    const directFfmpegPattern = /\b(?:spawn|exec|execFile|execFileSync|spawnSync)\s*\(\s*(['"`])ffmpeg\1/;
+    const directFfmpegPattern = /\b(?:spawn|exec|execFile|execFileAsync|execFileSync|spawnSync)\s*\(\s*(['"`])ffmpeg\1/;
     if (directFfmpegPattern.test(source)) directFfmpegExecutions.push(full);
   }
 }
