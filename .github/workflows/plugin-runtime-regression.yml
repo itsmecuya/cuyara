@@ -53,6 +53,8 @@ jobs:
           node --check src/lib/core/plugins.js
           node --check src/lib/system/plugin-health.js
           node --check src/lib/system/native-media-bridge.js
+          node --check src/lib/core/rank-canvas.js
+          node --check plugins/rich/bratvidaudio.js
 
       - name: Full regression suite
         run: >-
