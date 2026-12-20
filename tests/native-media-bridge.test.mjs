@@ -299,7 +299,7 @@ test("additional video and audio tools use the shared FFmpeg runner", async () =
   ]) {
     const source = fs.readFileSync(file, "utf8");
     assert.match(source, /runFfmpeg/);
-    assert.doesNotMatch(source, /@ffmpeg-installer\\/ffmpeg|execFileAsync|FFMPEG_BIN|child_process|spawn\\s*\\(/);
+    assert.doesNotMatch(source, /@ffmpeg-installer\/ffmpeg|execFileAsync|FFMPEG_BIN|child_process|spawn\s*\(/);
   }
 });
 
@@ -308,7 +308,7 @@ test("pool media tools use FFmpegKit instead of desktop spawn or Sharp", async (
   const source = fs.readFileSync("plugins/convert/pooltools.js", "utf8");
   assert.match(source, /runFfmpeg/);
   assert.match(source, /processImageWithFfmpeg/);
-  assert.doesNotMatch(source, /from ["']sharp["']|from ["']@ffmpeg-installer\\/ffmpeg["']|spawn\\s*\\(/);
+  assert.doesNotMatch(source, /from ["']sharp["']|from ["']@ffmpeg-installer\/ffmpeg["']|spawn\s*\(/);
 });
 
 test("additional sticker and maker image routes use the native FFmpeg image adapter", async () => {
