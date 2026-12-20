@@ -380,3 +380,17 @@ test("final Sharp-heavy plugin routes use Android-supported Canvas or FFmpeg ada
   assert.match(smeme, /isAnimatedWebpBuffer/);
   assert.doesNotMatch(smeme, /@ffmpeg-installer\/ffmpeg|execFileAsync|FFMPEG_BIN/);
 });
+
+test("NAPI Canvas rasterizes SVG and encodes PNG/WebP for Android-compatible render paths", async () => {
+  const { createCanvas, loadImage } = await import("@napi-rs/canvas");
+  const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="32" height="24"><rect width="32" height="24" fill="#2563eb"/></svg>');
+  const image = await loadImage(svg);
+  const canvas = createCanvas(image.width, image.height);
+  canvas.getContext("2d").drawImage(image, 0, 0);
+  const png = canvas.toBuffer("image/png");
+  const webp = canvas.toBuffer("image/webp", { quality: 80 });
+  assert.ok(png.length > 30);
+  assert.equal(png.toString("ascii", 1, 4), "PNG");
+  assert.ok(webp.length > 20);
+  assert.equal(webp.toString("ascii", 8, 12), "WEBP");
+});
