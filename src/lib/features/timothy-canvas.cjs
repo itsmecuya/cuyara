@@ -10,6 +10,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 
 let _canvasLib = null;
 function getCanvasLib() {
@@ -160,7 +161,60 @@ function capLines(lines, maxLines) {
 /* ------------------------------------------------------------------ */
 
 async function generate(headline, description, options = {}) {
-  const { createCanvas, loadImage } = getCanvasLib();
+  let canvasLib;
+  try {
+    canvasLib = getCanvasLib();
+  } catch (canvasError) {
+    // Android fallback: keep Timothy callable even when the optional N-API
+    // Canvas binding cannot be loaded by the embedded Node runtime.
+    try {
+      const native = await import('../system/native-media-bridge.js');
+      if (!native.isNativeMediaBridgeConfigured()) throw canvasError;
+      const runtime = await import('../system/runtime-env.js');
+      const tempDir = runtime.getRuntimeTempDir('tmp');
+      fs.mkdirSync(tempDir, { recursive: true });
+      const templatePath = path.join(tempDir, 'timothy-template-' + crypto.randomUUID() + '.jpg');
+      let renderedPath = '';
+      try {
+        const encoded = TEMPLATE.slice(TEMPLATE.indexOf(',') + 1);
+        fs.writeFileSync(templatePath, Buffer.from(encoded, 'base64'));
+        const wrap = (value, limit) => {
+          const words = String(value || '').trim().split(/\\s+/).filter(Boolean);
+          const lines = [];
+          let line = '';
+          for (const word of words) {
+            const next = line ? line + ' ' + word : word;
+            if (line && next.length > limit) { lines.push(line); line = word; }
+            else line = next;
+          }
+          if (line) lines.push(line);
+          return lines;
+        };
+        const lines = [
+          ...wrap(String(headline || '').toUpperCase(), 19).slice(0, 4),
+          ...wrap(String(description || ''), 34).slice(0, 2),
+        ].slice(0, 6);
+        renderedPath = await native.renderNativeStickerCanvas({
+          width: WIDTH,
+          height: HEIGHT,
+          text: lines.join('\\n'),
+          textColor: -1,
+          fontSizePx: 48,
+          sourceImagePath: templatePath,
+        });
+        return fs.readFileSync(renderedPath);
+      } finally {
+        try { fs.unlinkSync(templatePath); } catch {}
+        if (renderedPath) try { fs.unlinkSync(renderedPath); } catch {}
+      }
+    } catch (nativeError) {
+      if (nativeError === canvasError) throw canvasError;
+      const error = new Error('Canvas Timothy tidak dapat dimuat melalui N-API maupun Android Bitmap/Canvas: ' + (nativeError?.message || nativeError));
+      error.cause = nativeError;
+      throw error;
+    }
+  }
+  const { createCanvas, loadImage } = canvasLib;
   registerFonts();
   const opts = { type: 'png', quality: 0.92, timeout: DEFAULT_TIMEOUT, ...options };
 
