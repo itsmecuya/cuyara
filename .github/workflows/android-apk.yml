@@ -7,6 +7,7 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/android-apk.yml'
+      - '.github/workflows/build-ffmpegkitnext-android.yml'
       - 'android-setup/native/**'
       - 'android/app/**'
       - 'package.json'
@@ -21,6 +22,21 @@ on:
       - 'scripts/check-android-compat.mjs'
       - 'scripts/audit-release-readiness.mjs'
       - 'tests/**'
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/android-apk.yml"
+      - ".github/workflows/build-ffmpegkitnext-android.yml"
+      - "android/**"
+      - "android-setup/native/**"
+      - "src/**"
+      - "plugins/**"
+      - "bot-runtime.js"
+      - "tests/**"
+  workflow_run:
+    workflows: ["Build FFmpegKitNext Android ARM64"]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
     inputs:
       build_type:
@@ -68,12 +84,28 @@ concurrency:
 jobs:
   build-android:
     name: Build CUYARA Pro
+    if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 40
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Download official FFmpegKitNext Android AAR
+        if: ${{ github.event_name == 'workflow_run' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: ffmpeg-kit-next-android-maven-arm64-v9.0.0
+          path: android/ffmpegkitnext-maven
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Verify optional FFmpegKitNext local Maven repository
+        if: ${{ github.event_name == 'workflow_run' }}
+        run: |
+          test -s android/ffmpegkitnext-maven/com/arthenica/ffmpeg-kit-next/9.0.0/ffmpeg-kit-next-9.0.0.aar
+          echo "Official FFmpegKitNext AAR is ready for Gradle packaging."
 
       - name: Setup Node.js 22
         uses: actions/setup-node@v4
@@ -144,6 +176,7 @@ jobs:
           node --check src/lib/system/notify-manager.js
           node --check src/lib/system/app-updater.js
           node --check public/app.js
+          node --check src/lib/system/native-media-bridge.js
           node --test --test-force-exit \
             tests/cuyara-pro.test.mjs \
             tests/cuyara-pro-identity.test.mjs \
@@ -153,7 +186,8 @@ jobs:
             tests/cuyara-phase2a-android-compat.test.mjs \
             tests/cuyara-phase2b-4-android-source.test.mjs \
             tests/cuyara-final-validation.test.mjs \
-            tests/interactive-response.test.mjs
+            tests/interactive-response.test.mjs \
+            tests/native-media-bridge.test.mjs
           node scripts/check-android-compat.mjs
 
       - name: Setup Java 17 (Temurin)
@@ -173,7 +207,7 @@ jobs:
           gradle-version: "8.10.2"
 
       - name: Optional — Download libnode.so artifact from Phase 2B run
-        if: ${{ github.event_name == 'push' || inputs.libnode_run_id != '' }}
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.libnode_run_id != '' }}
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_ID: ${{ inputs.libnode_run_id || '50567794644' }}

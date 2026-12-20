@@ -13,6 +13,10 @@ import path from "path";
 import thumbnailSettings from "../../settings/thumbnail.js";
 import { getAppDir } from "../system/runtime-env.js";
 import { requireCanvas } from "../system/canvas-loader.js";
+import {
+  isNativeMediaBridgeConfigured,
+  renderNativeStickerCanvas,
+} from "../system/native-media-bridge.js";
 const { thumbFile, thumbSize } = thumbnailSettings;
 
 // ───────── Library & font ─────────
@@ -32,6 +36,31 @@ async function lib() {
 }
 
 const FONT = '"ElysiaSans", "Inter", "DejaVu Sans", sans-serif';
+/**
+ * Android fallback for the rank-card renderers when the optional Node Canvas
+ * binary is unavailable. Rendering is performed by Kotlin Bitmap/Canvas.
+ */
+async function renderNativeTextCard(title, details, { width = 1200, height = 680 } = {}) {
+  if (!isNativeMediaBridgeConfigured()) return null;
+  const lines = [title, ...details].filter(Boolean).map((line) => String(line).slice(0, 96));
+  const outputPath = await renderNativeStickerCanvas({
+    width,
+    height,
+    text: lines.join("\n"),
+    backgroundColor: -16774656,
+    textColor: -1,
+    fontSizePx: 30,
+  });
+  try {
+    const buffer = fs.readFileSync(outputPath);
+    try { fs.unlinkSync(outputPath); } catch {}
+    return buffer;
+  } catch (error) {
+    try { fs.unlinkSync(outputPath); } catch {}
+    throw error;
+  }
+}
+
 const f = (size, weight = "bold") => `${weight} ${size}px ${FONT}`;
 
 const GOLD = "#f5c451";
@@ -355,7 +384,23 @@ export async function renderLevelUp({
   expNeeded = 1,
   botName = "CUYARA Assistant",
 }) {
-  const { canvas, ctx, w, h } = await baseCanvas("levelup");
+  let base;
+  try {
+    base = await baseCanvas("levelup");
+  } catch (error) {
+    const fallback = await renderNativeTextCard("LEVEL UP", [
+      cleanText(name),
+      `Level ${oldLevel} → ${newLevel}`,
+      cleanText(rankTitle, ""),
+      `Bintang: ${stars}/5`,
+      `Hadiah: +Rp ${fmtInt(koinBonus)} • +${fmtInt(energiBonus)} Energi`,
+      `EXP: ${fmtInt(expInLevel)} / ${fmtInt(expNeeded)}`,
+      cleanText(botName, ""),
+    ]);
+    if (fallback) return fallback;
+    throw error;
+  }
+  const { canvas, ctx, w, h } = base;
   panel(ctx, 40, 40, w - 80, h - 80, 30, "rgba(10,8,30,0.58)", "rgba(245,196,81,0.55)", 3);
 
   drawAvatar(ctx, await toImage(avatar), 235, 315, 135, GOLD, 8);
@@ -435,7 +480,23 @@ export async function renderBoostExp({
   newLevel = level,
   botName = "CUYARA Assistant",
 }) {
-  const { canvas, ctx, w, h } = await baseCanvas("boostexp");
+  let base;
+  try {
+    base = await baseCanvas("boostexp");
+  } catch (error) {
+    const fallback = await renderNativeTextCard("ASTRAL TRAINING", [
+      cleanText(name),
+      `+${fmtInt(expGain)} EXP${isCrit ? " • CRITICAL x2" : ""}`,
+      `Level: ${level} • ${cleanText(rankTitle, "")}`,
+      `Total EXP: ${fmtInt(totalExp)}`,
+      `Progress: ${fmtInt(expInLevel)} / ${fmtInt(expNeeded)}`,
+      leveledUp ? `LEVEL UP → Lv.${newLevel}` : "",
+      cleanText(botName, ""),
+    ]);
+    if (fallback) return fallback;
+    throw error;
+  }
+  const { canvas, ctx, w, h } = base;
   panel(ctx, 40, 40, w - 80, h - 80, 30, "rgba(8,16,28,0.58)", "rgba(94,234,212,0.55)", 3);
 
   drawAvatar(ctx, await toImage(avatar), 235, 315, 135, CYAN, 8);
@@ -494,7 +555,22 @@ export async function renderTop10({
   me = null,
   botName = "CUYARA Assistant",
 }) {
-  const { canvas, ctx, w, h } = await baseCanvas(key);
+  let base;
+  try {
+    base = await baseCanvas(key);
+  } catch (error) {
+    const fallback = await renderNativeTextCard(title, [
+      subtitle,
+      ...rows.slice(0, 10).map((row, index) =>
+        `${index + 1}. ${cleanText(row.name)} — ${row.main} ${row.mainLabel || ""}`.trim()
+      ),
+      me ? (me.rank ? `Posisi kamu: #${fmtInt(me.rank)} dari ${fmtInt(me.total)}` : "Kamu belum masuk peringkat") : "",
+      cleanText(botName, ""),
+    ]);
+    if (fallback) return fallback;
+    throw error;
+  }
+  const { canvas, ctx, w, h } = base;
 
   text(ctx, title, w / 2, 120, { size: 66, weight: "800", color: accent, align: "center", maxW: 940, shadow: true });
   if (subtitle) text(ctx, subtitle, w / 2, 172, { size: 28, weight: "bold", color: "rgba(255,255,255,0.75)", align: "center", maxW: 940 });
@@ -582,7 +658,21 @@ export async function renderRankList({
   ranks = [],
   botName = "CUYARA Assistant",
 }) {
-  const { canvas, ctx, w, h } = await baseCanvas("ranklist");
+  let base;
+  try {
+    base = await baseCanvas("ranklist");
+  } catch (error) {
+    const fallback = await renderNativeTextCard("KATALOG PANGKAT ASTRAL", [
+      `${cleanText(name)} • Lv.${myLevel}`,
+      ...ranks.map((rank) =>
+        `${cleanText(rank.title, "-")} | Min Lv.${rank.min} | +Rp ${fmtCompact(rank.bonusKoin)} | +${rank.bonusEnergi} Energi`
+      ),
+      cleanText(botName, ""),
+    ], { height: 900 });
+    if (fallback) return fallback;
+    throw error;
+  }
+  const { canvas, ctx, w, h } = base;
 
   drawAvatar(ctx, await toImage(avatar), 115, 112, 52, CYAN, 5);
   text(ctx, "KATALOG PANGKAT ASTRAL", 195, 108, { size: 52, weight: "800", color: CYAN, maxW: 960, shadow: true });

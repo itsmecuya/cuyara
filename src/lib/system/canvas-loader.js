@@ -89,6 +89,14 @@ export async function getCanvas() {
   );
 }
 
+/**
+ * Backward-compatible required Canvas loader used by existing core renderers.
+ * Kept async so native modules are loaded lazily and failures stay explicit.
+ */
+export async function requireCanvas() {
+  return getCanvas();
+}
+
 /** Check whether `@napi-rs/canvas` can be loaded without throwing. */
 export async function isCanvasAvailable() {
   return Boolean(await tryGetCanvas());

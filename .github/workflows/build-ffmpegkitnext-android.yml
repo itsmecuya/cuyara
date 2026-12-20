@@ -1,0 +1,71 @@
+name: Build FFmpegKitNext Android ARM64
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/build-ffmpegkitnext-android.yml"
+      - "android-setup/ffmpegkitnext/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ffmpegkitnext-android-arm64
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build official FFmpegKitNext Android AAR
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - name: Checkout CUYARA Pro
+        uses: actions/checkout@v4
+
+      - name: Checkout official FFmpegKitNext source
+        uses: actions/checkout@v4
+        with:
+          repository: arthenica/ffmpeg-kit-next
+          ref: v9.0.0
+          path: ffmpeg-kit-next
+          fetch-depth: 1
+
+      - name: Install Nix
+        uses: DeterminateSystems/nix-installer-action@main
+
+      - name: Build Android libraries and Kotlin AAR
+        working-directory: ffmpeg-kit-next
+        run: |
+          chmod +x nix-android.sh
+          ./nix-android.sh -p android-r27d
+
+      - name: Verify ARM64 AAR exists
+        shell: bash
+        run: |
+          set -euo pipefail
+          AAR="$(find ffmpeg-kit-next/prebuilt -path '*/com/arthenica/ffmpeg-kit-next/*/*.aar' -type f | head -n 1)"
+          test -n "$AAR"
+          test -s "$AAR"
+          echo "AAR_PATH=$AAR" >> "$GITHUB_ENV"
+          echo "Verified FFmpegKitNext AAR: $AAR"
+          find ffmpeg-kit-next/prebuilt -type f -name '*.aar' -print
+
+      - name: Upload local Maven repository
+        uses: actions/upload-artifact@v4
+        with:
+          name: ffmpeg-kit-next-android-maven-arm64-v9.0.0
+          path: ffmpeg-kit-next/prebuilt/bundle-android-aar-24-maven/
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload build metadata
+        uses: actions/upload-artifact@v4
+        with:
+          name: ffmpeg-kit-next-build-metadata
+          path: |
+            ffmpeg-kit-next/build.log
+            ffmpeg-kit-next/prebuilt/**/pom.xml
+          if-no-files-found: warn
+          retention-days: 30

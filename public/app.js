@@ -371,7 +371,6 @@ function renderPlugins() {
   const filtered = allPlugins.filter((p) => {
     if (cat && p.category !== cat) return false;
     if (pluginFilter === "enabled" && !p.isEnabled) return false;
-    if (pluginFilter === "disabled" && p.isEnabled) return false;
     if (pluginFilter === "favorite" && !p.favorite) return false;
     return !q || p.name.includes(q) || (p.alias || []).some((a) => a.includes(q)) || (p.description || "").toLowerCase().includes(q);
   });
@@ -382,7 +381,7 @@ function renderPlugins() {
         <span class="plugin-name">.${esc(p.name)}</span>
         <div class="row-actions" style="gap:4px;">
           <button type="button" class="star-btn ${p.favorite ? "on" : ""}" onclick="window.__favPlugin('${esc(p.name)}', ${!p.favorite})">${p.favorite ? "★" : "☆"}</button>
-          <button type="button" class="btn small ${p.isEnabled ? "solid" : ""}" onclick="window.__togglePlugin('${esc(p.name)}', ${!p.isEnabled})">${p.isEnabled ? "ON" : "OFF"}</button>
+          <span class="st-ok" title="Semua plugin selalu tersedia">ALWAYS ON</span>
         </div>
       </div>
       <div class="meta-line">${esc(p.category)}${(p.alias || []).length ? ` · ${esc(p.alias.slice(0, 3).join(", "))}` : ""}</div>
@@ -390,7 +389,6 @@ function renderPlugins() {
     </div>`).join("") || '<div class="meta-line" style="padding:18px;background:var(--surface);">Tidak ada plugin cocok.</div>';
   $("btn-plugins-more").classList.toggle("hidden", filtered.length <= pluginLimit);
 }
-window.__togglePlugin = async (name, enabled) => { await api("/api/plugins/toggle", { method: "POST", body: { name, enabled } }); const x = allPlugins.find((p) => p.name === name); if (x) x.isEnabled = enabled; renderPlugins(); };
 window.__favPlugin = async (name, favorite) => { await api("/api/plugins/favorite", { method: "POST", body: { name, favorite } }); const x = allPlugins.find((p) => p.name === name); if (x) x.favorite = favorite; renderPlugins(); };
 
 async function runPluginAudit() {
@@ -659,8 +657,7 @@ async function boot() {
   $("plugin-filter-bar").addEventListener("click", (e) => { const b = e.target.closest("button[data-pfilter]"); if (!b) return; pluginFilter = b.dataset.pfilter; pluginLimit = 120; document.querySelectorAll("#plugin-filter-bar .seg-btn").forEach((x) => x.classList.toggle("active", x === b)); renderPlugins(); });
   $("btn-plugins-more").addEventListener("click", () => { pluginLimit += 200; renderPlugins(); });
   $("btn-audit-plugins").addEventListener("click", runPluginAudit);
-  $("btn-cat-on").addEventListener("click", async () => { const c = $("plugin-cat").value; if (!c) return toast("Pilih kategori dulu.", true); await api("/api/plugins/bulk-toggle", { method: "POST", body: { category: c, enabled: true } }); toast(`Kategori ${c} ON.`); loadPlugins(); });
-  $("btn-cat-off").addEventListener("click", async () => { const c = $("plugin-cat").value; if (!c) return toast("Pilih kategori dulu.", true); await api("/api/plugins/bulk-toggle", { method: "POST", body: { category: c, enabled: false } }); toast(`Kategori ${c} OFF.`); loadPlugins(); });
+  $("btn-cat-on").addEventListener("click", async () => { const c = $("plugin-cat").value; if (!c) return toast("Pilih kategori dulu.", true); await api("/api/plugins/bulk-toggle", { method: "POST", body: { category: c, enabled: true } }); toast(`Semua plugin kategori ${c} dipastikan aktif.`); loadPlugins(); });
 
   $("log-filter-bar").addEventListener("click", (e) => { const b = e.target.closest("button[data-lfilter]"); if (!b) return; logFilter = b.dataset.lfilter; document.querySelectorAll("#log-filter-bar .seg-btn").forEach((x) => x.classList.toggle("active", x === b)); renderLogs(); });
   $("log-search")?.addEventListener("input", (e) => { logSearchQuery = String(e.target.value || ""); renderLogs(); });

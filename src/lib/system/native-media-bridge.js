@@ -1,0 +1,120 @@
+/**
+ * CUYARA Pro — authenticated Android native media bridge client.
+ *
+ * Calls the Kotlin Bitmap/Canvas renderer and FFmpegKitNext async runner over
+ * an ephemeral 127.0.0.1 HTTP endpoint. Credentials are injected by JNI into
+ * the embedded Node process and are never stored in the JS bundle.
+ */
+
+const LOOPBACK = "127.0.0.1";
+
+function getEndpoint() {
+  const port = Number.parseInt(process.env.CUYARA_MEDIA_BRIDGE_PORT || "", 10);
+  const token = String(process.env.CUYARA_MEDIA_BRIDGE_TOKEN || "");
+  if (!Number.isInteger(port) || port < 1024 || port > 65535 || token.length < 32) {
+    return null;
+  }
+  return { baseUrl: `http://${LOOPBACK}:${port}`, token };
+}
+
+async function request(path, body, { method = "POST", timeoutMs = 15000 } = {}) {
+  const endpoint = getEndpoint();
+  if (!endpoint) {
+    const error = new Error("Android Native Media Bridge belum tersedia pada runtime ini.");
+    error.code = "CUYARA_MEDIA_BRIDGE_UNAVAILABLE";
+    throw error;
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetch(`${endpoint.baseUrl}${path}`, {
+      method,
+      headers: {
+        "content-type": "application/json",
+        "x-cuyara-media-token": endpoint.token,
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: controller.signal,
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok || payload.ok === false) {
+      const error = new Error(payload.error || `Native media bridge HTTP ${response.status}`);
+      error.code = "CUYARA_MEDIA_BRIDGE_ERROR";
+      error.status = response.status;
+      throw error;
+    }
+    return payload;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export function isNativeMediaBridgeConfigured() {
+  return Boolean(getEndpoint());
+}
+
+export async function getNativeMediaCapabilities() {
+  return request("/health", undefined, { method: "GET", timeoutMs: 3000 });
+}
+
+/**
+ * Render a PNG through Android Bitmap + Canvas.
+ * Returns a private app-cache file path, not a fake or placeholder image.
+ */
+export async function renderNativeStickerCanvas({
+  width,
+  height,
+  text = "",
+  backgroundColor = 0,
+  textColor = -1,
+  fontSizePx = 48,
+  sourceImagePath = "",
+} = {}) {
+  const result = await request("/canvas/render", {
+    width,
+    height,
+    text,
+    backgroundColor,
+    textColor,
+    fontSizePx,
+    sourceImagePath,
+  });
+  return result.path;
+}
+
+/**
+ * Execute FFmpegKitNext asynchronously and wait for the native session result.
+ * Arguments are sent as an array so no shell command is ever invoked.
+ */
+export async function executeNativeFfmpeg(argumentsList, { timeoutMs = 10 * 60 * 1000, pollIntervalMs = 300 } = {}) {
+  if (!Array.isArray(argumentsList) || argumentsList.length === 0) {
+    throw new TypeError("FFmpeg arguments harus berupa array yang tidak kosong.");
+  }
+  const started = await request("/ffmpeg/exec", { arguments: argumentsList });
+  const sessionId = Number(started.sessionId);
+  if (!Number.isSafeInteger(sessionId) || sessionId <= 0) {
+    throw new Error("FFmpegKitNext tidak mengembalikan session ID yang valid.");
+  }
+
+  const deadline = Date.now() + Math.max(1000, timeoutMs);
+  while (Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, Math.max(100, pollIntervalMs)));
+    const status = await request(
+      `/ffmpeg/job?id=${encodeURIComponent(String(sessionId))}`,
+      undefined,
+      { method: "GET", timeoutMs: 5000 },
+    );
+    if (status.status === "success") return status;
+    if (status.status === "failed" || status.status === "cancelled") {
+      const error = new Error(status.error || `FFmpegKitNext session ${status.status}`);
+      error.session = status;
+      throw error;
+    }
+  }
+
+  await request("/ffmpeg/cancel", { sessionId }, { timeoutMs: 5000 }).catch(() => {});
+  const error = new Error(`FFmpegKitNext session ${sessionId} melewati batas waktu.`);
+  error.code = "CUYARA_FFMPEG_TIMEOUT";
+  error.sessionId = sessionId;
+  throw error;
+}

@@ -18,6 +18,12 @@ import config from "../../../config.js";
 import thumbnailSettings from "../../settings/thumbnail.js";
 const settingsThumbUrl = thumbnailSettings.thumbUrl;
 import { getDatabase } from "../data/database.js";
+export {
+  getNativeMediaCapabilities,
+  isNativeMediaBridgeConfigured,
+  renderNativeStickerCanvas,
+  executeNativeFfmpeg,
+} from "../system/native-media-bridge.js";
 
 const BLANK = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGNgAAIAAAUAAXpeqz8AAAAASUVORK5CYII=", "base64");
 const cache = new Map(); // url -> Buffer

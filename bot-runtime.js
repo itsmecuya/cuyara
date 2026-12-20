@@ -1407,11 +1407,17 @@ function getDisabledPluginSet() {
 }
 
 function applyDisabledPluginsFromDb() {
-  const disabled = getDisabledPluginSet();
-  for (const name of disabled) {
-    try {
-      disablePlugin(name);
-    } catch {}
+  // Backward compatibility: clear stale disable preferences without disabling
+  // or hiding any plugin. This policy applies to every installed plugin.
+  const db = getDatabase();
+  const stale = getDisabledPluginSet();
+  for (const plugin of getAllPlugins()) {
+    if (plugin?.config) plugin.config.isEnabled = true;
+  }
+  if (stale.size) {
+    db.setting("disabledPlugins", []);
+    db.save?.();
+    pushLog("info", "plugin", `Ignored ${stale.size} legacy disabled-plugin entries; all plugins remain enabled.`);
   }
 }
 
@@ -1753,30 +1759,36 @@ function getFavoritePluginSet() {
 }
 
 export function listPlugins() {
-  const seen = new Set();
+  const seenCommands = new Set();
   const favorites = getFavoritePluginSet();
   const out = [];
   for (const p of getAllPlugins()) {
     const meta = p?.config || {};
-    const name = String(meta.name || "").toLowerCase();
-    if (!name || seen.has(name)) continue;
-    seen.add(name);
-    const stat = runtime.pluginStats[name] || { runs: 0, errors: 0, lastUsed: 0 };
+    const originalName = String(meta.name || "").toLowerCase();
+    const commandName = String(meta.runtimeCommand || originalName).toLowerCase();
+    if (!originalName || !commandName || seenCommands.has(commandName)) continue;
+    seenCommands.add(commandName);
+    const stat = runtime.pluginStats[originalName] || { runs: 0, errors: 0, lastUsed: 0 };
+    const usage = commandName !== originalName
+      ? `.${commandName}`
+      : meta.usage || `.${commandName}`;
     out.push({
-      name,
+      name: commandName,
+      originalName,
+      commandName,
       category: String(meta.category || "other").toLowerCase(),
       alias: Array.isArray(meta.alias) ? meta.alias : [],
       description: meta.description || "",
-      usage: meta.usage || `.${name}`,
-      example: meta.example || meta.usage || `.${name}`,
+      usage,
+      example: commandName !== originalName ? usage : meta.example || meta.usage || usage,
       cooldown: Number(meta.cooldown || 0),
       energi: Number(meta.energi || 0),
       isOwner: Boolean(meta.isOwner),
       isPremium: Boolean(meta.isPremium),
       isGroup: Boolean(meta.isGroup),
       isPrivate: Boolean(meta.isPrivate),
-      isEnabled: meta.isEnabled !== false,
-      isFavorite: favorites.has(name),
+      isEnabled: true,
+      isFavorite: favorites.has(originalName),
       runs: Number(stat.runs || 0),
       errors: Number(stat.errors || 0),
       lastUsed: Number(stat.lastUsed || 0),
@@ -1802,8 +1814,16 @@ export function toggleFavoritePlugin(name, favorite) {
 export function bulkToggleCategory(category, enabled) {
   const targetCat = String(category || "").toLowerCase();
   if (!targetCat) return { ok: false, error: "Kategori wajib dipilih." };
+  if (!enabled) {
+    return {
+      ok: false,
+      category: targetCat,
+      enabled: true,
+      changed: 0,
+      error: "CUYARA Pro menjaga seluruh plugin tetap aktif. Penonaktifan kategori tidak diizinkan.",
+    };
+  }
   const db = getDatabase();
-  const disabled = getDisabledPluginSet();
   let changed = 0;
   const seen = new Set();
   for (const p of getAllPlugins()) {
@@ -1811,35 +1831,34 @@ export function bulkToggleCategory(category, enabled) {
     const cat = String(p?.config?.category || "other").toLowerCase();
     if (!name || seen.has(name) || cat !== targetCat) continue;
     seen.add(name);
-    const ok = enabled ? enablePlugin(name) : disablePlugin(name);
-    if (ok) {
-      if (enabled) disabled.delete(name);
-      else disabled.add(name);
-      changed++;
-    }
+    if (enablePlugin(name)) changed++;
   }
-  db.setting("disabledPlugins", [...disabled]);
+  db.setting("disabledPlugins", []);
   db.save?.();
-  pushLog("info", "plugin", `${enabled ? "Enabled" : "Disabled"} ${changed} plugins in ${targetCat}`);
-  pushNotification("info", "Bulk Plugin", `${enabled ? "Mengaktifkan" : "Menonaktifkan"} ${changed} plugin di kategori ${targetCat}.`);
+  pushLog("info", "plugin", `Ensured ${changed} plugins remain enabled in ${targetCat}`);
   emitStatus();
-  return { ok: true, category: targetCat, enabled: Boolean(enabled), changed };
+  return { ok: true, category: targetCat, enabled: true, changed };
 }
 
 export function togglePlugin(name, enabled) {
   const key = String(name || "").toLowerCase();
-  const ok = enabled ? enablePlugin(key) : disablePlugin(key);
+  if (!enabled) {
+    return {
+      ok: false,
+      name: key,
+      isEnabled: true,
+      error: "CUYARA Pro menjaga seluruh plugin tetap aktif; penonaktifan plugin tidak diizinkan.",
+    };
+  }
+  const ok = enablePlugin(key);
   if (ok) {
     const db = getDatabase();
-    const disabled = getDisabledPluginSet();
-    if (enabled) disabled.delete(key);
-    else disabled.add(key);
-    db.setting("disabledPlugins", [...disabled]);
+    db.setting("disabledPlugins", []);
     db.save?.();
-    pushLog("info", "plugin", `${enabled ? "Enabled" : "Disabled"} command .${key} (saved)`);
+    pushLog("info", "plugin", `Ensured command .${key} remains enabled`);
     emitStatus();
   }
-  return { ok, name: key, isEnabled: Boolean(enabled) };
+  return { ok, name: key, isEnabled: true };
 }
 
 export async function listGroups(accountId = "") {

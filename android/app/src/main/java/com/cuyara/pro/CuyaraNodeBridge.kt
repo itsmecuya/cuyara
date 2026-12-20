@@ -26,6 +26,9 @@ class CuyaraNodeBridge(
   @Volatile
   private var loadError: String? = null
 
+  @Volatile
+  private var nativeMediaBridge: NativeMediaBridge? = null
+
   init {
     nativeLoaded = try {
       System.loadLibrary("node")
@@ -72,14 +75,26 @@ class CuyaraNodeBridge(
     val storageDir = File(filesRoot, "storage").apply { mkdirs() }
     val sessionDir = File(filesRoot, "session").apply { mkdirs() }
     val token = getOrCreateInternalToken()
-    return nativeInit(
+    nativeMediaBridge?.close()
+    nativeMediaBridge = NativeMediaBridge(context.applicationContext)
+    val mediaEndpoint = nativeMediaBridge!!.startServer()
+    val initialized = nativeInit(
       appDir.absolutePath,
       dbDir.absolutePath,
       storageDir.absolutePath,
       sessionDir.absolutePath,
       token,
+      mediaEndpoint.port,
+      mediaEndpoint.token,
     )
+    if (!initialized) {
+      nativeMediaBridge?.close()
+      nativeMediaBridge = null
+    }
+    return initialized
   }
+
+  fun getNativeMediaBridge(): NativeMediaBridge? = nativeMediaBridge
 
   fun startBot(entryScript: String, host: String = "127.0.0.1", port: Int = 3000): Int {
     if (!nativeLoaded) return -1
@@ -95,6 +110,8 @@ class CuyaraNodeBridge(
   fun getLastError(): String = if (nativeLoaded) nativeGetLastError() else (loadError ?: "Native library unavailable")
 
   fun release() {
+    nativeMediaBridge?.close()
+    nativeMediaBridge = null
     if (nativeLoaded) {
       nativeRelease()
     }
@@ -122,6 +139,8 @@ class CuyaraNodeBridge(
     storageDir: String,
     sessionDir: String,
     internalToken: String,
+    mediaBridgePort: Int,
+    mediaBridgeToken: String,
   ): Boolean
 
   private external fun nativeStartBot(entryScript: String, host: String, port: Int): Int

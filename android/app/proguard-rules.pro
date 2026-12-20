@@ -22,3 +22,7 @@
 -keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod,SourceFile,LineNumberTable
 -dontwarn okhttp3.**
 -dontwarn org.conscrypt.**
+
+# FFmpegKitNext is loaded reflectively by NativeMediaBridge.
+-keep class com.arthenica.ffmpegkit.** { *; }
+-dontwarn com.arthenica.ffmpegkit.**

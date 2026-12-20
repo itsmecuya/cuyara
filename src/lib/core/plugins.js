@@ -62,6 +62,15 @@ const pluginStore = {
   commands: new Map(),
   aliases: new Map(),
   categories: new Map(),
+  all: new Set(),
+};
+
+const pluginLoadDiagnostics = {
+  scannedFiles: 0,
+  loadedFiles: 0,
+  failedFiles: [],
+  commandCollisions: [],
+  aliasCollisions: [],
 };
 
 /**
@@ -113,11 +122,8 @@ const findRegisteredPluginByFilePath = (filePath) => {
     return null;
   }
   const resolvedFilePath = path.resolve(filePath);
-  for (const plugin of new Set(pluginStore.commands.values())) {
-    if (
-      plugin?.filePath &&
-      path.resolve(plugin.filePath) === resolvedFilePath
-    ) {
+  for (const plugin of pluginStore.all) {
+    if (plugin?.filePath && path.resolve(plugin.filePath) === resolvedFilePath) {
       return plugin;
     }
   }
@@ -131,12 +137,16 @@ const removePluginFromStore = (plugin) => {
   const names = normalizePluginNames(plugin.config.name);
   const aliases = normalizePluginAliases(plugin.config.alias);
   const category = String(plugin.config.category || "").toLowerCase();
-  for (const name of names) {
-    pluginStore.commands.delete(name);
+  // Remove only entries owned by this exact module; collision winners remain intact.
+  for (const [command, owner] of pluginStore.commands.entries()) {
+    if (owner === plugin) pluginStore.commands.delete(command);
   }
-  for (const alias of aliases) {
-    pluginStore.aliases.delete(alias);
+  for (const [alias, target] of pluginStore.aliases.entries()) {
+    if (target === plugin || (typeof target === "string" && names.includes(target))) {
+      pluginStore.aliases.delete(alias);
+    }
   }
+  pluginStore.all.delete(plugin);
   const categoryPlugins = pluginStore.categories.get(category);
   if (categoryPlugins) {
     const index = categoryPlugins.findIndex((item) => item === plugin);
@@ -220,7 +230,10 @@ function adaptLegacyPlugin(legacy, filePath) {
     isBotAdmin: Boolean(legacy.botAdmin),
     cooldown: Number(legacy.cooldown) || 0,
     energi: limit,
-    isEnabled: !legacy.disabled,
+    // CUYARA Pro policy: every discovered plugin remains available.
+    // Legacy "disabled" metadata is retained only as source compatibility,
+    // never as an instruction to suppress a plugin.
+    isEnabled: true,
   };
 
   const handler = async (m, ctx = {}) => {
@@ -288,10 +301,18 @@ async function loadPlugin(filePath, bustCache = false) {
     }
 
     if (!plugin.config || !plugin.handler) {
+      pluginLoadDiagnostics.failedFiles.push({
+        file: filePath,
+        reason: "Plugin harus mengekspor config dan handler.",
+      });
       return null;
     }
 
     if (typeof plugin.handler !== "function") {
+      pluginLoadDiagnostics.failedFiles.push({
+        file: filePath,
+        reason: "Export handler bukan function.",
+      });
       return null;
     }
 
@@ -299,6 +320,8 @@ async function loadPlugin(filePath, bustCache = false) {
       config: {
         ...defaultConfig,
         ...plugin.config,
+        // Plugin is never hidden or disabled by source metadata.
+        isEnabled: true,
         accessLevel: resolveAccessLevel(plugin.config),
       },
       handler: ElysiaEngine.enhanceHandler(plugin.handler, { ...defaultConfig, ...plugin.config }),
@@ -312,9 +335,11 @@ async function loadPlugin(filePath, bustCache = false) {
     return pInfo;
   } catch (error) {
     const fileName = path.basename(filePath);
-    if (process.env.DEBUG_PLUGINS === "true" || true) {
-      logger.error("plugin", `failed ${fileName} - ${error.message}`);
-    }
+    pluginLoadDiagnostics.failedFiles.push({
+      file: filePath,
+      reason: error?.message || String(error),
+    });
+    logger.error("plugin", `failed ${fileName} - ${error.message}`);
     return null;
   }
 }
@@ -329,6 +354,9 @@ function registerPlugin(plugin) {
     return false;
   }
 
+  // Preserve every successfully registered plugin in the full registry.
+  plugin.config.isEnabled = true;
+
   const { name, alias, category } = plugin.config;
 
   const names = normalizePluginNames(name);
@@ -338,17 +366,83 @@ function registerPlugin(plugin) {
     return false;
   }
 
+  plugin.config.runtimeCommand = primaryName;
+  pluginStore.all.add(plugin);
+
   for (const n of names) {
+    const existing = pluginStore.commands.get(n);
+    if (existing && existing !== plugin) {
+      pluginLoadDiagnostics.commandCollisions.push({
+        command: n,
+        kept: existing.filePath || existing.config?.name || "unknown",
+        shadowed: plugin.filePath || plugin.config?.name || "unknown",
+      });
+      // Deterministic first-registration wins; never silently replace it.
+      continue;
+    }
     pluginStore.commands.set(n, plugin);
   }
 
   for (const a of aliases) {
-    pluginStore.aliases.set(a, primaryName);
+    const existing = pluginStore.aliases.get(a);
+    if (existing && existing !== plugin) {
+      pluginLoadDiagnostics.aliasCollisions.push({
+        alias: a,
+        kept: existing?.filePath || existing?.config?.name || String(existing),
+        shadowed: plugin.filePath || primaryName,
+      });
+      continue;
+    }
+    // Keep alias ownership attached to the actual plugin object. This is
+    // essential when a different plugin already owns the same primary name.
+    pluginStore.aliases.set(a, plugin);
   }
 
   const categoryLower = String(
     category || defaultConfig.category,
   ).toLowerCase();
+
+  // If a real plugin loses a duplicate command-name collision, expose it via
+  // a deterministic file-based command so it remains independently callable.
+  if (pluginStore.commands.get(primaryName) !== plugin) {
+    const stem = path
+      .basename(plugin.filePath || primaryName, path.extname(plugin.filePath || ""))
+      .toLowerCase()
+      .replace(/[^a-z0-9_-]+/g, "-");
+    const baseCandidates = [stem, `${categoryLower}_${stem}`].filter(Boolean);
+    let fallbackCommand = baseCandidates.find((candidate) =>
+      !pluginStore.commands.has(candidate) && !pluginStore.aliases.has(candidate)
+    );
+    if (!fallbackCommand) {
+      // Duplicate basenames can occur across nested plugin directories. Add a
+      // deterministic numeric suffix so every loaded module still has a route.
+      const base = `${categoryLower}_${stem || "plugin"}`;
+      for (let suffix = 2; suffix < 10000; suffix++) {
+        const candidate = `${base}_${suffix}`;
+        if (!pluginStore.commands.has(candidate) && !pluginStore.aliases.has(candidate)) {
+          fallbackCommand = candidate;
+          break;
+        }
+      }
+    }
+    if (fallbackCommand) {
+      plugin.config.runtimeCommand = fallbackCommand;
+      pluginStore.commands.set(fallbackCommand, plugin);
+      pluginLoadDiagnostics.commandCollisions.push({
+        command: primaryName,
+        fallbackCommand,
+        file: plugin.filePath || "unknown",
+        status: "registered_with_file_alias",
+      });
+    } else {
+      pluginLoadDiagnostics.commandCollisions.push({
+        command: primaryName,
+        file: plugin.filePath || "unknown",
+        status: "fallback_alias_collision",
+      });
+    }
+  }
+
   if (!pluginStore.categories.has(categoryLower)) {
     pluginStore.categories.set(categoryLower, []);
   }
@@ -421,63 +515,77 @@ async function loadPlugins(pluginsDir) {
   pluginStore.commands.clear();
   pluginStore.aliases.clear();
   pluginStore.categories.clear();
-
-  let loadedCount = 0;
-  const loadedPlugins = [];
+  pluginStore.all.clear();
+  pluginLoadDiagnostics.scannedFiles = 0;
+  pluginLoadDiagnostics.loadedFiles = 0;
+  pluginLoadDiagnostics.failedFiles = [];
+  pluginLoadDiagnostics.commandCollisions = [];
+  pluginLoadDiagnostics.aliasCollisions = [];
 
   if (!fs.existsSync(pluginsDir)) {
     logger.warn("plugin", `directory not found: ${pluginsDir}`);
     return 0;
   }
 
-  const categories = fs.readdirSync(pluginsDir);
-
-  for (const category of categories) {
-    const categoryPath = path.join(pluginsDir, category);
-
-    if (!fs.statSync(categoryPath).isDirectory()) {
-      if (category.endsWith(".js") && category !== "_index.js") {
-        const plugin = await loadPlugin(categoryPath);
-        if (plugin && registerPlugin(plugin)) {
-          loadedCount++;
-          loadedPlugins.push({
-            name: plugin.config.name,
-            category: "uncategorized",
-          });
-        }
-      }
-      continue;
+  // Recursively inspect every JavaScript file, including underscore-prefixed
+  // names. If a file is a helper rather than a plugin, record its export-shape
+  // failure explicitly instead of silently skipping it.
+  const discover = (dir) => {
+    const found = [];
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (entry.name.startsWith(".")) continue;
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) found.push(...discover(full));
+      else if (entry.isFile() && entry.name.endsWith(".js")) found.push(full);
     }
+    return found;
+  };
 
-    const files = fs.readdirSync(categoryPath);
+  const files = discover(pluginsDir).sort();
+  pluginLoadDiagnostics.scannedFiles = files.length;
+  for (const filePath of files) {
+    const plugin = await loadPlugin(filePath);
+    if (!plugin) continue;
 
-    for (const file of files) {
-      if (!file.endsWith(".js") || file.startsWith("_")) continue;
-
-      const filePath = path.join(categoryPath, file);
-      const plugin = await loadPlugin(filePath);
-
-      if (plugin) {
-        if (
-          !plugin.config.category ||
-          plugin.config.category === "uncategorized"
-        ) {
-          plugin.config.category = category;
-        }
-
-        if (registerPlugin(plugin)) {
-          loadedCount++;
-          loadedPlugins.push({
-            name: plugin.config.name,
-            category: plugin.config.category,
-          });
-        }
-      }
+    const rel = path.relative(pluginsDir, filePath);
+    const category = rel.split(path.sep)[0] || "uncategorized";
+    if (!plugin.config.category || plugin.config.category === "uncategorized") {
+      plugin.config.category = category;
+    }
+    plugin.config.isEnabled = true;
+    if (registerPlugin(plugin)) {
+      pluginLoadDiagnostics.loadedFiles++;
+    } else {
+      pluginLoadDiagnostics.failedFiles.push({
+        file: filePath,
+        reason: "Plugin berhasil diimpor tetapi gagal didaftarkan: config.name/command tidak valid.",
+      });
     }
   }
 
-  // Detailed plugin/category table hidden to keep terminal startup output compact.
-  return loadedCount;
+  if (pluginLoadDiagnostics.failedFiles.length) {
+    logger.warn(
+      "plugin",
+      `${pluginLoadDiagnostics.failedFiles.length}/${files.length} plugin files need compatibility fixes; none were silently marked disabled.`,
+    );
+  }
+  if (pluginLoadDiagnostics.commandCollisions.length) {
+    logger.warn(
+      "plugin",
+      `${pluginLoadDiagnostics.commandCollisions.length} command-name collisions detected; see plugin diagnostics.`,
+    );
+  }
+  return pluginLoadDiagnostics.loadedFiles;
+}
+
+function getPluginLoadDiagnostics() {
+  return {
+    scannedFiles: pluginLoadDiagnostics.scannedFiles,
+    loadedFiles: pluginLoadDiagnostics.loadedFiles,
+    failedFiles: pluginLoadDiagnostics.failedFiles.map((item) => ({ ...item })),
+    commandCollisions: pluginLoadDiagnostics.commandCollisions.map((item) => ({ ...item })),
+    aliasCollisions: pluginLoadDiagnostics.aliasCollisions.map((item) => ({ ...item })),
+  };
 }
 
 /**
@@ -500,8 +608,10 @@ function getPlugin(name) {
   }
 
   if (pluginStore.aliases.has(nameLower)) {
-    const commandName = pluginStore.aliases.get(nameLower);
-    return pluginStore.commands.get(commandName);
+    const target = pluginStore.aliases.get(nameLower);
+    return target && typeof target === "object"
+      ? target
+      : pluginStore.commands.get(target);
   }
 
   return null;
@@ -533,7 +643,7 @@ function getCategories() {
  * @returns {Plugin[]} Array semua plugins
  */
 function getAllPlugins() {
-  return Array.from(pluginStore.commands.values());
+  return Array.from(pluginStore.all);
 }
 
 /**
@@ -541,7 +651,7 @@ function getAllPlugins() {
  * @returns {number} Total plugins
  */
 function getPluginCount() {
-  return pluginStore.commands.size;
+  return pluginStore.all.size;
 }
 
 /**
@@ -562,11 +672,13 @@ function getCommandsByCategory() {
   for (const [category, plugins] of pluginStore.categories.entries()) {
     result[category] = [];
     for (const p of plugins) {
-      if (!p.config.isEnabled) continue;
       const names = Array.isArray(p.config.name)
         ? p.config.name
         : [p.config.name];
       result[category].push(...names);
+      if (p.config.runtimeCommand && !names.includes(p.config.runtimeCommand)) {
+        result[category].push(p.config.runtimeCommand);
+      }
     }
   }
 
@@ -636,12 +748,9 @@ function reloadPlugin(name) {
  * @param {string} name - Nama command untuk disable
  * @returns {boolean} True jika berhasil
  */
-function disablePlugin(name) {
-  const plugin = getPlugin(name);
-  if (!plugin) return false;
-
-  plugin.config.isEnabled = false;
-  return true;
+function disablePlugin(_name) {
+  // Deliberately blocked: all bundled plugins must remain discoverable and callable.
+  return false;
 }
 
 /**
@@ -652,7 +761,6 @@ function disablePlugin(name) {
 function enablePlugin(name) {
   const plugin = getPlugin(name);
   if (!plugin) return false;
-
   plugin.config.isEnabled = true;
   return true;
 }
@@ -663,8 +771,7 @@ function enablePlugin(name) {
  * @returns {boolean} True jika plugin aktif
  */
 function isPluginEnabled(name) {
-  const plugin = getPlugin(name);
-  return plugin ? plugin.config.isEnabled : false;
+  return Boolean(getPlugin(name));
 }
 
 async function hotReloadPlugin(filePath) {
@@ -754,6 +861,8 @@ export {
   hotReloadPlugin,
   unloadPlugin,
   pluginStore,
+  pluginLoadDiagnostics,
+  getPluginLoadDiagnostics,
   defaultConfig,
   getAllCommandNames,
 };
