@@ -657,8 +657,7 @@ async function boot() {
   $("plugin-filter-bar").addEventListener("click", (e) => { const b = e.target.closest("button[data-pfilter]"); if (!b) return; pluginFilter = b.dataset.pfilter; pluginLimit = 120; document.querySelectorAll("#plugin-filter-bar .seg-btn").forEach((x) => x.classList.toggle("active", x === b)); renderPlugins(); });
   $("btn-plugins-more").addEventListener("click", () => { pluginLimit += 200; renderPlugins(); });
   $("btn-audit-plugins").addEventListener("click", runPluginAudit);
-  $("btn-cat-on").addEventListener("click", async () => { const c = $("plugin-cat").value; if (!c) return toast("Pilih kategori dulu.", true); await api("/api/plugins/bulk-toggle", { method: "POST", body: { category: c, enabled: true } }); toast(`Kategori ${c} ON.`); loadPlugins(); });
-  $("btn-cat-off").addEventListener("click", async () => { const c = $("plugin-cat").value; if (!c) return toast("Pilih kategori dulu.", true); await api("/api/plugins/bulk-toggle", { method: "POST", body: { category: c, enabled: false } }); toast(`Kategori ${c} OFF.`); loadPlugins(); });
+  $("btn-cat-on").addEventListener("click", async () => { const c = $("plugin-cat").value; if (!c) return toast("Pilih kategori dulu.", true); await api("/api/plugins/bulk-toggle", { method: "POST", body: { category: c, enabled: true } }); toast(`Semua plugin kategori ${c} dipastikan aktif.`); loadPlugins(); });
 
   $("log-filter-bar").addEventListener("click", (e) => { const b = e.target.closest("button[data-lfilter]"); if (!b) return; logFilter = b.dataset.lfilter; document.querySelectorAll("#log-filter-bar .seg-btn").forEach((x) => x.classList.toggle("active", x === b)); renderLogs(); });
   $("log-search")?.addEventListener("input", (e) => { logSearchQuery = String(e.target.value || ""); renderLogs(); });
