@@ -7,6 +7,7 @@
 ————–· 「 YT : @ITSME-CUYA 」·–————
  */
 import { runFfmpeg } from "../system/ffmpeg-loader.js";
+import { getRuntimeTempDir } from "../system/runtime-env.js";
 import { randomBytes } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -21,8 +22,10 @@ export async function runAudioEffect(m, sock, filterStr, label) {
   }
   await m.react?.("🎚️").catch(() => {});
   const id = randomBytes(5).toString("hex");
-  const inPath = path.join(os.tmpdir(), `afx_in_${id}.mp3`);
-  const outPath = path.join(os.tmpdir(), `afx_out_${id}.mp3`);
+  const tempDir = getRuntimeTempDir("tmp");
+  await fs.mkdir(tempDir, { recursive: true });
+  const inPath = path.join(tempDir, `afx_in_${id}.mp3`);
+  const outPath = path.join(tempDir, `afx_out_${id}.mp3`);
   try {
     const buf = await q.download?.();
     if (!buf?.length) throw new Error("Gagal mengunduh audio.");
