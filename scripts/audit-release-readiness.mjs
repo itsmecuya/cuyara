@@ -144,12 +144,40 @@ if (!hasLibNode) {
 }
 
 // 7. Native npm dependencies report
+const lock = exists("package-lock.json") ? JSON.parse(read("package-lock.json")) : {};
+const canvasVersion = lock.packages?.["node_modules/@napi-rs/canvas"]?.version;
+const androidCanvas = lock.packages?.["node_modules/@napi-rs/canvas-android-arm64"];
+const androidWorkflow = exists(".github/workflows/android-apk.yml")
+  ? read(".github/workflows/android-apk.yml")
+  : "";
+const canvasReady = Boolean(
+  canvasVersion &&
+  androidCanvas?.version === canvasVersion &&
+  androidCanvas?.cpu?.includes("arm64") &&
+  androidCanvas?.os?.includes("android") &&
+  androidWorkflow.includes("@napi-rs/canvas-android-arm64") &&
+  androidWorkflow.includes('! -path "$DEST/node_modules/@napi-rs/canvas-android-arm64/*"')
+);
+if (pkg.dependencies?.["@napi-rs/canvas"]) {
+  if (canvasReady) {
+    pass("NAPI Canvas Android ARM64", `@napi-rs/canvas ${canvasVersion} and matching Android ARM64 addon are pinned and preserved`);
+  } else {
+    block("NAPI Canvas Android ARM64", "Android Canvas binary is missing, mismatched, or removed during asset bundling");
+  }
+}
+
+const ffmpegAar = exists("android/ffmpegkitnext-maven/com/arthenica/ffmpeg-kit-next/9.0.0/ffmpeg-kit-next-9.0.0.aar");
+if (ffmpegAar) {
+  pass("FFmpegKitNext Android AAR", "Official FFmpegKitNext 9.0.0 ARM64 AAR is present in the local Maven repository");
+} else {
+  warn("FFmpegKitNext Android AAR", "AAR not present in this build context; native FFmpeg media commands are not runtime-validated");
+}
+
 const nativeDeps = [
-  { name: "sharp", impact: "Core media/sticker/card processing — needs arm64-v8a binary or fallback" },
-  { name: "@napi-rs/canvas", impact: "Core canvas/card rendering — needs arm64-v8a binary" },
-  { name: "@roamhq/wrtc", impact: "Optional plugin (plugins/owner/callmp3.js) — safe to exclude on Android" },
-  { name: "ffmpeg-static", impact: "1 plugin (plugins/rich/bratvidaudio.js)" },
-  { name: "@ffmpeg-installer/ffmpeg", impact: "Core exif/socket/ytdl + convert plugins — needs arm64-v8a binary" },
+  { name: "sharp", impact: "Desktop-only optional fallback; Android image operations use FFmpeg/Canvas adapters" },
+  { name: "@roamhq/wrtc", impact: "Optional real-time communication plugin; Android use-site/fallback still requires device QA" },
+  { name: "ffmpeg-static", impact: "Desktop-only binary fallback; Android uses FFmpegKitNext AAR" },
+  { name: "@ffmpeg-installer/ffmpeg", impact: "Desktop-only binary fallback; Android uses FFmpegKitNext AAR" },
 ];
 for (const dep of nativeDeps) {
   if (pkg.dependencies?.[dep.name]) {
