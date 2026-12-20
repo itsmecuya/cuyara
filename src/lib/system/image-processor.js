@@ -58,3 +58,20 @@ export async function probeImageWithFfmpeg(inputBuffer) {
     return { width: Number(match[1]), height: Number(match[2]), diagnostic };
   });
 }
+
+/** Convert an animated image/video stream to animated WebP without truncating to one frame. */
+export async function processAnimatedWebpWithFfmpeg(inputBuffer, argumentsList, { timeoutMs = 120000 } = {}) {
+  if (!Array.isArray(argumentsList) || argumentsList.some((arg) => typeof arg !== "string")) {
+    throw new TypeError("Argumen animated image processor harus berupa array string.");
+  }
+  return withImageTempFiles(inputBuffer, async ({ inputPath, outputPath }) => {
+    const webpPath = path.join(path.dirname(outputPath), "animated.webp");
+    await runFfmpeg([
+      "-y", "-hide_banner", "-loglevel", "error",
+      "-i", inputPath, ...argumentsList, "-map_metadata", "-1", "-an", "-loop", "0", webpPath
+    ], { timeoutMs });
+    const result = await fs.readFile(webpPath);
+    if (!result.length) throw new Error("FFmpeg tidak menghasilkan animated WebP.");
+    return result;
+  });
+}
