@@ -70,12 +70,12 @@ import { runFfmpeg as runFfmpegNative } from '../../src/lib/system/ffmpeg-loader
       if (!/Duration:|Video:/.test(diagnostic)) throw error;
     }
 
-    const durationMatch = diagnostic.match(/Duration:\\s*(\\d+):(\\d+):(\\d+(?:\\.\\d+)?)/);
-    const videoMatch = diagnostic.match(/Video:[^\\n]*?(\\d{2,5})x(\\d{2,5})/);
+    const durationMatch = diagnostic.match(/Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/);
+    const videoMatch = diagnostic.match(/Video:[^\n]*?(\d{2,5})x(\d{2,5})/);
     if (!videoMatch) throw new Error("Video tidak terbaca (tidak ada stream video).");
 
-    const fpsMatch = diagnostic.match(/(?:,|\\s)(\\d+(?:\\.\\d+)?)\\s*fps\\b/i)
-      || diagnostic.match(/(?:,|\\s)(\\d+(?:\\.\\d+)?)\\s*tbr\\b/i);
+    const fpsMatch = diagnostic.match(/(?:,|\s)(\d+(?:\.\d+)?)\s*fps\b/i)
+      || diagnostic.match(/(?:,|\s)(\d+(?:\.\d+)?)\s*tbr\b/i);
     const duration = durationMatch
       ? Number(durationMatch[1]) * 3600 + Number(durationMatch[2]) * 60 + Number(durationMatch[3])
       : 0;
