@@ -66,13 +66,15 @@ jobs:
           git push origin "HEAD:${GITHUB_REF_NAME}"
 
 
-      - name: Run full project tests
-        run: npm test
+      - name: Run full project tests (bounded)
+        run: timeout --signal=TERM --kill-after=30s 12m npm test
 
       - name: Run project syntax checks
+        if: always()
         run: npm run build
 
       - name: Capture production dependency audit
+        if: always()
         run: |
           npm audit --omit=dev --json > npm-audit-after.json || true
           node --input-type=module <<'NODE'
@@ -83,6 +85,7 @@ jobs:
           NODE
 
       - name: Upload dependency audit report
+        if: always() && hashFiles('npm-audit-after.json') != ''
         uses: actions/upload-artifact@v4
         with:
           name: cuyara-security-dependency-audit
