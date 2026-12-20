@@ -231,7 +231,6 @@ const libs = {
             module.exports = { C, SERIF, SANS, defs, eye, frame, brand, render }
         },
     "daycard": (module, exports, require) => {
-            const sharp = require('sharp')
             const AN = require('./ancientsvg'), ST = require('./style')
             const D = require('./daily')
             const FONT = "Poppins, 'DejaVu Sans', Arial, sans-serif"
