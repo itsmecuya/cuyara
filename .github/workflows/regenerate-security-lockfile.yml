@@ -11,6 +11,7 @@ on:
       - tests/transitive-dependency-compat.test.mjs
       - tests/cuyara-phase1-5-security.test.mjs
       - tests/media-autofollow-integration.test.mjs
+      - tests/native-media-bridge.test.mjs
       - tests/autofollow-menu.test.mjs
       - tests/runtime-core.test.mjs
       - bot-runtime.js
