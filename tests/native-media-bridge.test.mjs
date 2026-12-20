@@ -197,3 +197,10 @@ test("SWHD and TOHD video conversion use the shared native FFmpeg runner", async
     assert.doesNotMatch(source, /@ffmpeg-installer\/ffmpeg|execFileAsync|child_process|execFile\s*\(/);
   }
 });
+
+test("video stabilization uses the shared FFmpeg bridge and no desktop process API", async () => {
+  const fs = await import("node:fs");
+  const source = fs.readFileSync("plugins/tools/stabilize.js", "utf8");
+  assert.match(source, /runFfmpeg/);
+  assert.doesNotMatch(source, /ffprobe|execFileAsync|child_process|execFile\s*\(/);
+});
