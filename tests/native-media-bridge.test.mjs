@@ -668,6 +668,7 @@ test("Android cold start keeps native loading off UI thread and retries slow ser
   assert.match(activity, /Thread\(\s*\{/);
   assert.match(activity, /"cuyara-native-loader"/);
   assert.match(activity, /attempts < 120/);
+  assert.match(activity, /isFinishing \|\| isDestroyed/);
   assert.match(activity, /checkNativeRuntimeInBackground\(\)/);
   assert.match(activity, /server lokal CUYARA belum siap setelah 60 detik/);
 });
