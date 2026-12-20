@@ -258,7 +258,7 @@ jobs:
             -Pcuyara.requireNative=true
 
       - name: Build Signed Release APK & AAB
-        if: ${{ env.BUILD_TYPE == 'release' }}
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_type == 'release' }}
         working-directory: android
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -372,7 +372,7 @@ jobs:
           if-no-files-found: error
 
       - name: Upload AAB & SHA-256 artifact (Release)
-        if: ${{ env.BUILD_TYPE == 'release' && steps.validate_out.outputs.aab_path != '' }}
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_type == 'release' && steps.validate_out.outputs.aab_path != '' }}
         uses: actions/upload-artifact@v4
         with:
           name: cuyara-pro-release-aab-v${{ inputs.version_name || '1.0.0' }}
