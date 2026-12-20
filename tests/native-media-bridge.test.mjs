@@ -204,3 +204,27 @@ test("video stabilization uses the shared FFmpeg bridge and no desktop process A
   assert.match(source, /runFfmpeg/);
   assert.doesNotMatch(source, /ffprobe|execFileAsync|child_process|execFile\s*\(/);
 });
+
+test("Dailymotion and TeraBox video conversion use the shared FFmpeg runner", async () => {
+  const fs = await import("node:fs");
+  for (const file of ["plugins/download/dailymotiondl.js", "plugins/download/terabox.js"]) {
+    const source = fs.readFileSync(file, "utf8");
+    assert.match(source, /runFfmpeg/);
+    assert.doesNotMatch(source, /child_process|execFileAsync|execFile\s*\(/);
+    assert.match(source, /finally\s*\{/);
+  }
+});
+
+test("Brat Gojo video encoding uses the shared FFmpeg runner", async () => {
+  const fs = await import("node:fs");
+  const source = fs.readFileSync("plugins/sticker/bratgojo.js", "utf8");
+  assert.match(source, /runFfmpeg/);
+  assert.doesNotMatch(source, /child_process|execFileAsync|execFile\s*\(/);
+});
+
+test("NekoPoi stream conversion uses the shared FFmpeg runner", async () => {
+  const fs = await import("node:fs");
+  const source = fs.readFileSync("plugins/anime/nekopoi.js", "utf8");
+  assert.match(source, /runFfmpeg/);
+  assert.doesNotMatch(source, /node:child_process|execFileAsync|execFile\s*\(/);
+});
