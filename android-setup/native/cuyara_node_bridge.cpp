@@ -381,10 +381,8 @@ Java_com_cuyara_pro_CuyaraNodeBridge_nativeStartBot(
   setenv("PORT", portStr.c_str(), 1);
   setenv("CUYARA_INTERNAL_TOKEN", tokenCopy.c_str(), 1);
   setenv("NODE_ENV", "production", 0);
-  // Safe defaults until arm64-v8a native addons are individually verified on device
-  setenv("CUYARA_DISABLE_SHARP", "1", 0);
-  setenv("CUYARA_DISABLE_CANVAS", "1", 0);
-  setenv("CUYARA_DISABLE_FFMPEG", "1", 0);
+  // Do not force-disable media backends. Android Bitmap Canvas and the
+  // authenticated FFmpegKitNext runner are exposed through the media bridge.
   secureZero(tokenCopy);
 
   try {
