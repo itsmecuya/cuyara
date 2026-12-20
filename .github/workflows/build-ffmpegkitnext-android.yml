@@ -42,8 +42,11 @@ jobs:
           old = './gradlew ffmpeg-kit-next-android-lib:clean ffmpeg-kit-next-android-lib:assembleRelease ffmpeg-kit-next-android-lib:testReleaseUnitTest 1>>"${BASEDIR}"/build.log 2>&1'
           new = '''GRADLE_STATUS=1
           for attempt in 1 2 3; do
-            ./gradlew ffmpeg-kit-next-android-lib:clean ffmpeg-kit-next-android-lib:assembleRelease ffmpeg-kit-next-android-lib:testReleaseUnitTest 1>>"${BASEDIR}"/build.log 2>&1
-            GRADLE_STATUS=$?
+            if ./gradlew ffmpeg-kit-next-android-lib:clean ffmpeg-kit-next-android-lib:assembleRelease ffmpeg-kit-next-android-lib:testReleaseUnitTest 1>>"${BASEDIR}"/build.log 2>&1; then
+              GRADLE_STATUS=0
+            else
+              GRADLE_STATUS=$?
+            fi
             if [ "$GRADLE_STATUS" -eq 0 ]; then break; fi
             echo "Gradle AAR attempt $attempt failed with status $GRADLE_STATUS" >>"${BASEDIR}"/build.log
             if [ "$attempt" -lt 3 ]; then sleep $((attempt * 30)); fi
