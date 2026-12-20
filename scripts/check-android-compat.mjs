@@ -19,12 +19,28 @@ addCheck("Bot runtime", fs.existsSync(path.join(root, "bot-runtime.js")), "bot-r
 
 const nativeDeps = [
   { name: "sharp", abiRisk: "high", reason: "Requires libvips/arm64-v8a prebuild or pure-JS fallback" },
-  { name: "@napi-rs/canvas", abiRisk: "high", reason: "Requires Android NDK arm64-v8a Skia binary" },
+  { name: "@napi-rs/canvas", abiRisk: "supported", reason: "Official @napi-rs/canvas-android-arm64 Skia addon is pinned and preserved in the Android bundle" },
   { name: "@roamhq/wrtc", abiRisk: "high", reason: "WebRTC native addon unsupported on stock nodejs-mobile" },
   { name: "ffmpeg-static", abiRisk: "high", reason: "Linux x64 binary bundled; needs Android ffmpeg-kit/arm64 binary" },
   { name: "@ffmpeg-installer/ffmpeg", abiRisk: "high", reason: "Linux binary bundled; needs Android ffmpeg-kit/arm64 binary" },
 ];
-const presentNative = nativeDeps.filter((d) => pkg.dependencies?.[d.name]);
+const presentNative = nativeDeps.filter((d) => pkg.dependencies?.[d.name] && d.name !== "@napi-rs/canvas");
+
+const lockPath = path.join(root, "package-lock.json");
+const lock = fs.existsSync(lockPath) ? JSON.parse(fs.readFileSync(lockPath, "utf8")) : null;
+const canvasVersion = lock?.packages?.["node_modules/@napi-rs/canvas"]?.version;
+const androidCanvas = lock?.packages?.["node_modules/@napi-rs/canvas-android-arm64"];
+const androidCanvasReady = Boolean(
+  canvasVersion && androidCanvas?.version === canvasVersion &&
+  androidCanvas?.cpu?.includes("arm64") && androidCanvas?.os?.includes("android")
+);
+addCheck(
+  "NAPI Canvas Android ARM64 binary",
+  androidCanvasReady,
+  androidCanvasReady
+    ? `@napi-rs/canvas ${canvasVersion} has matching Android ARM64 addon ${androidCanvas.version}`
+    : "Missing or mismatched @napi-rs/canvas-android-arm64 entry in package-lock.json",
+);
 
 // Scan application source for eager imports of desktop-only native addons.
 // Android packaging deliberately strips these binaries; a static import can
@@ -33,7 +49,6 @@ const sourceRoots = ["plugins", "src"];
 const sourceExtensions = new Set([".js", ".mjs", ".cjs", ".ts", ".mts", ".cts"]);
 const forbiddenPackages = [
   "sharp",
-  "@napi-rs/canvas",
   "@roamhq/wrtc",
   "ffmpeg-static",
   "@ffmpeg-installer/ffmpeg",
@@ -73,7 +88,7 @@ addCheck(
   eagerNativeImports.length === 0,
   eagerNativeImports.length
     ? eagerNativeImports.join("; ")
-    : "No static imports of stripped Sharp/Canvas/WebRTC/desktop FFmpeg packages in plugins/ or src/",
+    : "No static imports of stripped Sharp/WebRTC/desktop FFmpeg packages in plugins/ or src/",
 );
 
 addCheck(
@@ -119,6 +134,16 @@ if (fs.existsSync(wfPath)) {
   const hasPush = /^\s*push:/m.test(wf);
   const hasDispatch = wf.includes("workflow_dispatch");
   addCheck("GitHub Actions workflow", hasPush && hasDispatch, "Scoped push Debug validation plus manual Debug/Release controls");
+  const preservesAndroidCanvas =
+    wf.includes("@napi-rs/canvas-android-arm64") &&
+    wf.includes('! -path "$DEST/node_modules/@napi-rs/canvas-android-arm64/*"');
+  addCheck(
+    "Android bundle preserves NAPI Canvas addon",
+    preservesAndroidCanvas,
+    preservesAndroidCanvas
+      ? "Android Skia .node payload is retained while desktop platform binaries are stripped"
+      : "Android Canvas binary preservation rule is missing",
+  );
 }
 
 const nativeWfPath = path.join(root, ".github/workflows/build-node-android-arm64.yml");
