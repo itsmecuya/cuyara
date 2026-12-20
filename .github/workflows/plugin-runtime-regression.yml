@@ -56,6 +56,10 @@ jobs:
           node --check src/lib/core/rank-canvas.js
           node --check src/lib/core/brat-emoji.js
           node --check plugins/rich/bratvidaudio.js
+          node --check plugins/sticker/sticker.js
+          node --check plugins/sticker/sticker2.js
+          node --check src/lib/core/socket.js
+          node --check src/lib/features/timothy-canvas.cjs
 
       - name: Full regression suite
         run: >-
