@@ -497,3 +497,14 @@ test("remaining sticker and download media tools use app-private temporary stora
     assert.doesNotMatch(source, /os\.tmpdir\(\)|process\.cwd\(\).*storage.*temp/, file);
   }
 });
+
+test("sticker pack and ATTP image paths use Android Canvas and native FFmpeg", async () => {
+  const fs = await import("node:fs");
+  const antic = fs.readFileSync("plugins/sticker/antic.js", "utf8");
+  assert.match(antic, /@napi-rs\/canvas/);
+  assert.doesNotMatch(antic, /loadSharp|import\(['"]sharp['"]\)/);
+  const attp = fs.readFileSync("plugins/sticker/attp.js", "utf8");
+  assert.match(attp, /runFfmpeg/);
+  assert.match(attp, /getRuntimeTempDir\('tmp'\)/);
+  assert.doesNotMatch(attp, /child_process|@ffmpeg-installer|execFileAsync|os\.tmpdir\(\)/);
+});
