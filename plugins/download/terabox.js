@@ -36,12 +36,12 @@ const TeraBoxDL = ElysiaRuntime.TeraBoxDL;
     if (!text) {
       m.react("❌");
       return m.reply(
-        `📦 *TeraBox Downloader*\\n\\n` +
-          `Download video atau file dari TeraBox.\\n\\n` +
-          `*PENGGUNAAN:*\\n` +
-          `> *${m.prefix}terabox <link>*\\n\\n` +
-          `*CONTOH:*\\n` +
-          `> *${m.prefix}terabox https://terabox.com/s/xxx*\\n\\n` +
+        `📦 *TeraBox Downloader*\n\n` +
+          `Download video atau file dari TeraBox.\n\n` +
+          `*PENGGUNAAN:*\n` +
+          `> *${m.prefix}terabox <link>*\n\n` +
+          `*CONTOH:*\n` +
+          `> *${m.prefix}terabox https://terabox.com/s/xxx*\n\n` +
           `_File dikirim sebagai dokumen, mungkin agak lama_`,
       );
     }
@@ -53,13 +53,13 @@ const TeraBoxDL = ElysiaRuntime.TeraBoxDL;
 
       if (!result.status) {
         m.react("☢");
-        return m.reply(`❌ *TeraBox Gagal*\\n\\n> ${result.error}`);
+        return m.reply(`❌ *TeraBox Gagal*\n\n> ${result.error}`);
       }
 
       let caption =
-        `📦 *TeraBox*\\n\\n` +
-        `> 📌 ${result.file_name}\\n` +
-        `> 📏 Size: ${result.file_size}\\n` +
+        `📦 *TeraBox*\n\n` +
+        `> 📌 ${result.file_name}\n` +
+        `> 📏 Size: ${result.file_size}\n` +
         `> ⏱️ Durasi: ${result.duration}`;
 
       if (result.thumbnail) {
@@ -83,7 +83,7 @@ const TeraBoxDL = ElysiaRuntime.TeraBoxDL;
               document: buffer,
               mimetype: "video/mp4",
               fileName:
-                (result.file_name || "video").replace(/[<>:"/\\\\|?*]/g, "") + ".mp4",
+                (result.file_name || "video").replace(/[<>:"/\\|?*]/g, "") + ".mp4",
               caption,
             },
             { quoted: m },
@@ -100,7 +100,7 @@ const TeraBoxDL = ElysiaRuntime.TeraBoxDL;
 
         const ext = result.extension || ".mp4";
         const fileName =
-          (result.file_name || "file").replace(/[<>:"/\\\\|?*]/g, "") + ext;
+          (result.file_name || "file").replace(/[<>:"/\\|?*]/g, "") + ext;
 
         await sock.sendMessage(
           m.chat,
