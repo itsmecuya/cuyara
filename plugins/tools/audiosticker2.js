@@ -470,7 +470,7 @@ async function imageBufferToWebp(buffer) {
     const outPath = path.join(os.tmpdir(), `as2_img_out_${tmpId}.webp`);
     try {
       await fs.writeFile(inPath, buffer);
-      await execFileAsync(FFMPEG_BIN, [
+      await runFfmpeg([
         "-y",
         "-i", inPath,
         "-vf", "scale=512:512:force_original_aspect_ratio=decrease,format=rgba,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=#00000000,setsar=1",
