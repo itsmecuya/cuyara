@@ -27,3 +27,26 @@ test("archiver 8 remains compatible with the backup archive stream API", async (
   const reopened = new AdmZip(Buffer.concat(chunks));
   assert.equal(reopened.readAsText("backup.txt"), "backup payload");
 });
+
+test("source tree contains no legacy Archiver 7 default imports or factory calls", async () => {
+  const fs = await import("node:fs");
+  const path = await import("node:path");
+  const roots = ["src", "plugins"];
+  const files = [];
+  const walk = (dir) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else if (/\.(?:js|mjs|cjs)$/.test(entry.name)) files.push(full);
+    }
+  };
+  for (const root of roots) walk(root);
+  const offenders = [];
+  for (const file of files) {
+    const source = fs.readFileSync(file, "utf8");
+    if (/import\s+archiver\s+from\s+["']archiver["']/.test(source) || /\barchiver\s*\(\s*["']zip["']/.test(source)) {
+      offenders.push(file);
+    }
+  }
+  assert.deepEqual(offenders, []);
+});
