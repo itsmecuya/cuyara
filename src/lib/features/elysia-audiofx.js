@@ -11,7 +11,6 @@ import { getRuntimeTempDir } from "../system/runtime-env.js";
 import { randomBytes } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
-import os from "node:os";
 
 
 export async function runAudioEffect(m, sock, filterStr, label) {
