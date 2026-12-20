@@ -76,7 +76,6 @@
   "overrides": {
     "btch-downloader": {
       "brace-expansion": "5.1.6",
-      "glob": "15.0.9",
       "markdown-it": "15.1.1",
       "clean-jsdoc-theme": "5.5.1"
     },
@@ -90,6 +89,11 @@
     },
     "readdir-glob": "4.0.0",
     "css-what": "8.1.0",
-    "glob": "15.0.9"
+    "btch-downloader@6.4.0": {
+      "brace-expansion": "5.1.6",
+      "markdown-it": "15.1.1",
+      "clean-jsdoc-theme": "5.5.1",
+      "glob": "15.0.9"
+    }
   }
 }
