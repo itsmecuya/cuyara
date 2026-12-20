@@ -10,10 +10,10 @@ import * as baileys from "@rexxhayanasi/elaina-baileys";
 import { randomBytes } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
-import os from "node:os";
 import config from "../../config.js";
 import { extractUrlFromMessage, fetchAudioFromUrl, fetchVideoFromUrl } from "../../src/lib/features/url-audio-fetcher.js";
 import { runFfmpeg } from "../../src/lib/system/ffmpeg-loader.js";
+import { getRuntimeTempDir } from "../../src/lib/system/runtime-env.js";
 
 const {
   prepareWAMessageMedia,
@@ -405,8 +405,10 @@ function isWebpAnimated(buf) {
 
 async function videoBufferToAnimatedWebp(buffer) {
   const tmpId = randomBytes(6).toString("hex");
-  const inPath = path.join(os.tmpdir(), `as2_vid_${tmpId}.mp4`);
-  const outPath = path.join(os.tmpdir(), `as2_out_${tmpId}.webp`);
+  const tmpDir = getRuntimeTempDir("tmp");
+  await fs.mkdir(tmpDir, { recursive: true });
+  const inPath = path.join(tmpDir, `as2_vid_${tmpId}.mp4`);
+  const outPath = path.join(tmpDir, `as2_out_${tmpId}.webp`);
 
   const encodeAttempt = async (fps, size, qv) => {
     const scaleChain =
@@ -454,37 +456,32 @@ async function videoBufferToAnimatedWebp(buffer) {
 }
 
 async function imageBufferToWebp(buffer) {
+  const tmpId = randomBytes(6).toString("hex");
+  const tmpDir = getRuntimeTempDir("tmp");
+  await fs.mkdir(tmpDir, { recursive: true });
+  const inPath = path.join(tmpDir, `as2_img_${tmpId}.img`);
+  const outPath = path.join(tmpDir, `as2_img_out_${tmpId}.webp`);
   try {
-    const sharp = (await import("sharp")).default;
-    return await sharp(buffer, { animated: true })
-      .rotate()
-      .resize(512, 512, {
-        fit: "contain",
-        background: { r: 0, g: 0, b: 0, alpha: 0 },
-      })
-      .webp({ quality: 82 })
-      .toBuffer();
-  } catch {
-    const tmpId = randomBytes(6).toString("hex");
-    const inPath = path.join(os.tmpdir(), `as2_img_${tmpId}.jpg`);
-    const outPath = path.join(os.tmpdir(), `as2_img_out_${tmpId}.webp`);
-    try {
-      await fs.writeFile(inPath, buffer);
-      await runFfmpeg([
-        "-y",
-        "-i", inPath,
-        "-vf", "scale=512:512:force_original_aspect_ratio=decrease,format=rgba,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=#00000000,setsar=1",
-        "-c:v", "libwebp",
-        "-lossless", "0",
-        "-q:v", "80",
-        "-an",
-        outPath,
-      ]);
-      return await fs.readFile(outPath);
-    } finally {
-      await fs.unlink(inPath).catch(() => {});
-      await fs.unlink(outPath).catch(() => {});
+    await fs.writeFile(inPath, buffer);
+    await runFfmpeg([
+      "-y",
+      "-i", inPath,
+      "-frames:v", "1",
+      "-vf", "scale=512:512:force_original_aspect_ratio=decrease:flags=lanczos,format=rgba,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=#00000000,setsar=1",
+      "-c:v", "libwebp",
+      "-lossless", "0",
+      "-q:v", "80",
+      "-an",
+      outPath,
+    ]);
+    const result = await fs.readFile(outPath);
+    if (result.length < 32 || result.toString("ascii", 0, 4) !== "RIFF" || result.toString("ascii", 8, 12) !== "WEBP") {
+      throw new Error("FFmpeg tidak menghasilkan WebP yang valid.");
     }
+    return result;
+  } finally {
+    await fs.unlink(inPath).catch(() => {});
+    await fs.unlink(outPath).catch(() => {});
   }
 }
 
@@ -520,8 +517,10 @@ function generateWaveform(seedBuf, length = 64) {
 
 async function convertToOggOpus(buffer, ext = "mp3") {
   const tmpId = randomBytes(6).toString("hex");
-  const inPath = path.join(os.tmpdir(), `ptt2_in_${tmpId}.${ext}`);
-  const outPath = path.join(os.tmpdir(), `ptt2_out_${tmpId}.ogg`);
+  const tmpDir = getRuntimeTempDir("tmp");
+  await fs.mkdir(tmpDir, { recursive: true });
+  const inPath = path.join(tmpDir, `ptt2_in_${tmpId}.${ext}`);
+  const outPath = path.join(tmpDir, `ptt2_out_${tmpId}.ogg`);
   try {
     await fs.writeFile(inPath, buffer);
     const { stderr } = await runFfmpeg([
