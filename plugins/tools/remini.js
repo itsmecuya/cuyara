@@ -149,7 +149,7 @@ import { runFfmpeg as runFfmpegNative } from '../../src/lib/system/ffmpeg-loader
       try {
         meta = await probe(tmpIn)
       } catch (e) {
-        if (e?.code === 'ENOENT') return reply('❌ ffmpeg/ffprobe belum terpasang di server bot.')
+        if (e?.code === 'ENOENT') return reply('❌ Native FFmpeg belum tersedia di runtime bot.')
         throw e
       }
 
