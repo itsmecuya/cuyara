@@ -426,7 +426,7 @@ class NativeMediaBridge(context: Context) {
     val session = ffmpegClass
       .getMethod("executeAsync", String::class.java, callbackClass)
       .invoke(null, command, callback)
-    (session.javaClass.getMethod("getSessionId").invoke(session) as Number).toLong()
+    return (session.javaClass.getMethod("getSessionId").invoke(session) as Number).toLong()
   }
 
   fun cancelFfmpeg(sessionId: Long) {
