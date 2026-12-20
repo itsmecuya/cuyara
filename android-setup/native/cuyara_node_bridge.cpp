@@ -397,13 +397,18 @@ Java_com_cuyara_pro_CuyaraNodeBridge_nativeStartBot(
       emitStatus(RuntimeState::RUNNING, "Embedded Node.js runtime started");
       int exitCode = -1;
       try {
-        std::vector<std::string> args = {"node", entryCopy};
-        std::vector<char*> argv;
-        argv.reserve(args.size());
-        for (auto& a : args) {
-          argv.push_back(a.data());
-        }
-        exitCode = node::Start(static_cast<int>(argv.size()), argv.data());
+        // libuv (uv_setup_args) mengasumsikan string argv berurutan di memori,
+        // jadi argumen disalin ke satu buffer kontigu (praktik standar embedder Node).
+        const std::string arg0 = "node";
+        std::vector<char> argBuf;
+        argBuf.reserve(arg0.size() + entryCopy.size() + 2);
+        argBuf.insert(argBuf.end(), arg0.begin(), arg0.end());
+        argBuf.push_back('\0');
+        const size_t entryOffset = argBuf.size();
+        argBuf.insert(argBuf.end(), entryCopy.begin(), entryCopy.end());
+        argBuf.push_back('\0');
+        char* argv[] = {argBuf.data(), argBuf.data() + entryOffset, nullptr};
+        exitCode = node::Start(2, argv);
       } catch (const std::exception& ex) {
         emitError("NODE_CPP_EXCEPTION", redactToken(ex.what()));
         exitCode = -99;
