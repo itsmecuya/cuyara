@@ -22,6 +22,19 @@ on:
       - plugins/audio/cut.js
       - plugins/audio/**
       - plugins/tools/audiosticker2.js
+      - plugins/tools/cekvideo.js
+      - plugins/tools/kompres.js
+      - plugins/tools/remini.js
+      - plugins/tools/tohd.js
+      - plugins/sticker/tovideo.js
+      - plugins/sticker/sticker2.js
+      - plugins/sticker/bratvid.js
+      - plugins/sticker/bratgojo.js
+      - plugins/sticker/smeme.js
+      - plugins/convert/compressvid.js
+      - plugins/download/dailymotiondl.js
+      - plugins/download/terabox.js
+      - plugins/premium/swhd.js
       - plugins/tools/trim.js
       - plugins/convert/tovn.js
       - plugins/convert/voice.js
