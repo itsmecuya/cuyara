@@ -11,6 +11,7 @@ import path from 'path'
 import fs from 'fs'
 import axios from 'axios'
 import os from 'os'
+import { getRuntimeTempDir } from '../../src/lib/system/runtime-env.js'
 import { runFfmpeg } from '../../src/lib/system/ffmpeg-loader.js'
 
 const TeraBoxDL = ElysiaRuntime.TeraBoxDL;
@@ -69,7 +70,9 @@ const TeraBoxDL = ElysiaRuntime.TeraBoxDL;
       }
 
       if (result.stream_url && result.stream_url.endsWith(".m3u8")) {
-        const tmpFile = path.join(os.tmpdir(), `tb_${Date.now()}.mp4`);
+        const tmpDir = getRuntimeTempDir('tmp');
+        fs.mkdirSync(tmpDir, { recursive: true });
+        const tmpFile = path.join(tmpDir, `tb_${Date.now()}.mp4`);
         try {
           await runFfmpeg(
             ["-y", "-i", result.stream_url, "-c", "copy", "-bsf:a", "aac_adtstoasc", tmpFile],
