@@ -11,7 +11,6 @@ import { getSharp } from "../system/sharp-loader.js";
 import { configureFluentFfmpeg } from "../system/ffmpeg-loader.js";
 import { getRuntimeTempDir } from "../system/runtime-env.js";
 import crypto from "crypto";
-import archiver from "archiver";
 import {
   prepareWAMessageMedia,
   generateWAMessageFromContent,
