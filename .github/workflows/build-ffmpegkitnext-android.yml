@@ -1,6 +1,11 @@
 name: Build FFmpegKitNext Android ARM64
 
 on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/build-ffmpegkitnext-android.yml"
+      - "android-setup/ffmpegkitnext/**"
   workflow_dispatch:
   push:
     branches: [main, security/transitive-dependency-overrides]
@@ -24,7 +29,26 @@ jobs:
       - name: Checkout CUYARA Pro
         uses: actions/checkout@v4
 
+      - name: Reuse verified FFmpegKitNext ARM64 + libwebp artifact for PR validation
+        if: ${{ github.event_name == 'pull_request' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: ffmpeg-kit-next-android-maven-arm64-v9.0.0
+          path: ffmpeg-kit-next-maven
+          run-id: 50689671831
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publish reused FFmpegKitNext artifact for this PR run
+        if: ${{ github.event_name == 'pull_request' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ffmpeg-kit-next-android-maven-arm64-v9.0.0
+          path: ffmpeg-kit-next-maven/
+          if-no-files-found: error
+          retention-days: 30
+
       - name: Checkout official FFmpegKitNext source
+        if: ${{ github.event_name != 'pull_request' }}
         uses: actions/checkout@v4
         with:
           repository: arthenica/ffmpeg-kit-next
@@ -33,6 +57,7 @@ jobs:
           fetch-depth: 1
 
       - name: Add retries for transient Maven failures during AAR packaging
+        if: ${{ github.event_name != 'pull_request' }}
         working-directory: ffmpeg-kit-next
         run: |
           python3 - <<'PY'
@@ -61,9 +86,11 @@ jobs:
           PY
 
       - name: Install Nix
+        if: ${{ github.event_name != 'pull_request' }}
         uses: DeterminateSystems/nix-installer-action@main
 
       - name: Build Android libraries and Kotlin AAR
+        if: ${{ github.event_name != 'pull_request' }}
         working-directory: ffmpeg-kit-next
         run: |
           chmod +x nix-android.sh
@@ -72,7 +99,7 @@ jobs:
           ./nix-android.sh -p android-r27d -- --enable-lib-libwebp --enable-lib-lame --enable-lib-opus --enable-lib-android-media-codec
 
       - name: Upload FFmpegKitNext build diagnostics
-        if: always()
+        if: ${{ always() && github.event_name != 'pull_request' }}
         uses: actions/upload-artifact@v4
         with:
           name: ffmpegkitnext-build-diagnostics
@@ -83,6 +110,7 @@ jobs:
           retention-days: 7
 
       - name: Verify ARM64 AAR exists
+        if: ${{ github.event_name != 'pull_request' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -94,6 +122,7 @@ jobs:
           find ffmpeg-kit-next/prebuilt -type f -name '*.aar' -print
 
       - name: Upload local Maven repository
+        if: ${{ github.event_name != 'pull_request' }}
         uses: actions/upload-artifact@v4
         with:
           name: ffmpeg-kit-next-android-maven-arm64-v9.0.0
@@ -102,6 +131,7 @@ jobs:
           retention-days: 30
 
       - name: Upload build metadata
+        if: ${{ github.event_name != 'pull_request' }}
         uses: actions/upload-artifact@v4
         with:
           name: ffmpeg-kit-next-build-metadata
