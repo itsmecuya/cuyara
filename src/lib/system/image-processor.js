@@ -24,15 +24,16 @@ async function withImageTempFiles(inputBuffer, operation) {
   }
 }
 
-export async function processImageWithFfmpeg(inputBuffer, argumentsList, { timeoutMs = 120000 } = {}) {
+export async function processImageWithFfmpeg(inputBuffer, argumentsList, { timeoutMs = 120000, format = "jpg" } = {}) {
   if (!Array.isArray(argumentsList) || argumentsList.some((arg) => typeof arg !== "string")) {
     throw new TypeError("Argumen image processor harus berupa array string.");
   }
-  return withImageTempFiles(inputBuffer, async ({ inputPath, outputPath }) => {
+  return withImageTempFiles(inputBuffer, async ({ inputPath, outputPath: defaultOutputPath }) => {
+    const outputPath = path.join(path.dirname(defaultOutputPath), "output." + (format === "png" ? "png" : "jpg"));
     await runFfmpeg([
       "-y", "-hide_banner", "-loglevel", "error",
       "-i", inputPath, ...argumentsList, "-map_metadata", "-1",
-      "-frames:v", "1", "-q:v", "2", outputPath
+      "-frames:v", "1", outputPath
     ], { timeoutMs });
     const result = await fs.readFile(outputPath);
     if (!result.length) throw new Error("FFmpeg tidak menghasilkan gambar.");
