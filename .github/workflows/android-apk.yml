@@ -113,7 +113,6 @@ jobs:
             tests/cuyara-phase2b-4-android-source.test.mjs \
             tests/cuyara-final-validation.test.mjs
           node scripts/check-android-compat.mjs
-          node scripts/audit-release-readiness.mjs
 
       - name: Setup Java 17 (Temurin)
         uses: actions/setup-java@v4
@@ -170,6 +169,9 @@ jobs:
           test -s "$DST/libcuyara_node_bridge.so" || { echo "::error::Real JNI bridge artifact is missing."; exit 1; }
           test -s "$DST/libcuyara_node_bridge.so.sha256" || { echo "::error::JNI bridge checksum file is missing."; exit 1; }
           (cd "$DST" && sha256sum -c libnode.so.sha256 && sha256sum -c libcuyara_node_bridge.so.sha256)
+
+      - name: Final release-readiness audit (after native runtime download)
+        run: node scripts/audit-release-readiness.mjs
           # CMake compiles the JNI bridge from source; keep the verified prebuilt bridge out of jniLibs to avoid packaging it twice.
           rm -f "$DST/libcuyara_node_bridge.so" "$DST/libcuyara_node_bridge.so.sha256"
           if [ ! -d "${ANDROID_HOME}/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64" ] || [ ! -x "${ANDROID_HOME}/cmake/3.22.1/bin/cmake" ]; then
