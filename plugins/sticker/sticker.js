@@ -11,10 +11,10 @@ import fs from 'fs'
 import path from 'path'
 import { runFfmpeg } from '../../src/lib/system/ffmpeg-loader.js'
 import { getRuntimeTempDir } from '../../src/lib/system/runtime-env.js'
+import crypto from 'node:crypto'
 
 const config = ElysiaRuntime.config;
 const te = ElysiaRuntime.te;
-const ffmpeg = ElysiaRuntime.ffmpeg;
 
 
   const pluginConfig = {
@@ -120,7 +120,7 @@ const ffmpeg = ElysiaRuntime.ffmpeg;
       }
 
       const filterStr = filters.join(',')
-      await runFfmpeg(["-y", "-hide_banner", "-i", inputPath, "-vf", filterStr, "-c:a", "copy", outputPath], { timeoutMs: 180000 })
+      await runFfmpeg(["-y", "-hide_banner", "-i", inputPath, "-vf", filterStr, "-c:v", "mpeg4", "-q:v", "5", "-c:a", "aac", outputPath], { timeoutMs: 180000 })
   }
 
   async function handler(m, { sock, config: botConfig }) {
@@ -170,7 +170,7 @@ const ffmpeg = ElysiaRuntime.ffmpeg;
                   fs.mkdirSync(tempDir, { recursive: true })
               }
 
-              const tempVideo = path.join(tempDir, `duration_check_${Date.now()}.mp4`)
+              const tempVideo = path.join(tempDir, `duration_check_${crypto.randomUUID()}.mp4`)
               fs.writeFileSync(tempVideo, buffer)
 
               try {
@@ -202,8 +202,8 @@ const ffmpeg = ElysiaRuntime.ffmpeg;
               }
 
               const ext = isVideo ? 'mp4' : 'png'
-              const inputPath = path.join(tempDir, `sticker_in_${Date.now()}.${ext}`)
-              const outputPath = path.join(tempDir, `sticker_out_${Date.now()}.${ext}`)
+              const inputPath = path.join(tempDir, `sticker_in_${crypto.randomUUID()}.${ext}`)
+              const outputPath = path.join(tempDir, `sticker_out_${crypto.randomUUID()}.${ext}`)
 
               fs.writeFileSync(inputPath, buffer)
 
@@ -214,10 +214,11 @@ const ffmpeg = ElysiaRuntime.ffmpeg;
                       await processVideo(inputPath, outputPath, options)
                   }
                   buffer = fs.readFileSync(outputPath)
-              } catch (e) { throw e }
-
-              if (fs.existsSync(inputPath)) fs.unlinkSync(inputPath)
-              if (fs.existsSync(outputPath)) fs.unlinkSync(outputPath)
+                  if (!buffer.length) throw new Error('Hasil pemrosesan stiker kosong.')
+              } finally {
+                  try { if (fs.existsSync(inputPath)) fs.unlinkSync(inputPath) } catch {}
+                  try { if (fs.existsSync(outputPath)) fs.unlinkSync(outputPath) } catch {}
+              }
           }
 
           if (isImage) {
@@ -228,7 +229,7 @@ const ffmpeg = ElysiaRuntime.ffmpeg;
 
           await m.react('✅')
       } catch (error) {
-          m.reply(te(m.prefix, m.command, m.pushName))
+          await m.reply(`❌ Gagal membuat stiker: ${error?.message || error}`)
           await m.react('❌')
       }
   }
