@@ -63,10 +63,11 @@ const te = ElysiaRuntime.te;
 
           for (let i = 0; i < prefixes.length; i += 1) {
               const frame = await bratGen(prefixes[i], { W: 512, H: 512, theme: 'brat' });
-              if (!Buffer.isBuffer(frame) || frame.length < 32) {
+              const frameBuffer = Buffer.isBuffer(frame) ? frame : Buffer.from(frame || []);
+              if (frameBuffer.length < 32) {
                   throw new Error(`Brat Canvas tidak menghasilkan frame ${i + 1} yang valid.`);
               }
-              await fs.promises.writeFile(path.join(workDir, `frame-${String(i + 1).padStart(4, '0')}.png`), frame);
+              await fs.promises.writeFile(path.join(workDir, `frame-${String(i + 1).padStart(4, '0')}.png`), frameBuffer);
           }
 
           await runFfmpeg([
@@ -83,7 +84,7 @@ const te = ElysiaRuntime.te;
               throw new Error('FFmpeg tidak menghasilkan stiker WebP animasi yang valid.');
           }
 
-          await sock.sendVideoAsSticker(m.chat, animatedWebp, m, {
+          await sock.sendVideoAsSticker(m.chat, outputPath, m, {
               packname: config.sticker.packname,
               author: config.sticker.author
           });
