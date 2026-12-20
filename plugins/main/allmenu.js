@@ -8,7 +8,6 @@
  */
 import { getThumb, getJpegThumb } from "../../src/lib/core/media.js";
 import fs from "fs";
-import sharp from "sharp";
 import { convertToVoiceNote } from "../../src/lib/core/vn-audio.js";
 import { prepareWAMessageMedia, generateWAMessageFromContent } from "@rexxhayanasi/elaina-baileys";
 import config from "../../config.js";
