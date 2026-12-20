@@ -59,8 +59,8 @@ on:
 
 env:
   BUILD_TYPE: ${{ inputs.build_type || 'debug' }}
-  VERSION_NAME: ${{ env.VERSION_NAME }}
-  VERSION_CODE: ${{ env.VERSION_CODE }}
+  VERSION_NAME: ${{ inputs.version_name || '1.0.0' }}
+  VERSION_CODE: ${{ inputs.version_code || '1' }}
   LIBNODE_RUN_ID: ${{ inputs.libnode_run_id || '50567794644' }}
 
 permissions:
