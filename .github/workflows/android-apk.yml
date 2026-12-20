@@ -1,8 +1,26 @@
 name: CUYARA Pro — Android Release Build
 
-# Workflow manual via workflow_dispatch (Actions -> Run workflow).
+# Manual release controls plus a narrowly scoped push-triggered Debug validation.
 # Uses the committed android/ Gradle project (com.cuyara.pro) with pinned Gradle 8.10.2 & AGP 8.7.3.
 on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/android-apk.yml'
+      - 'android-setup/native/**'
+      - 'android/app/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'server.js'
+      - 'bot-runtime.js'
+      - 'index.js'
+      - 'config.js'
+      - 'src/**'
+      - 'plugins/**'
+      - 'public/**'
+      - 'scripts/check-android-compat.mjs'
+      - 'scripts/audit-release-readiness.mjs'
+      - 'tests/**'
   workflow_dispatch:
     inputs:
       build_type:
@@ -38,6 +56,12 @@ on:
         required: false
         type: string
         default: ""
+
+env:
+  BUILD_TYPE: ${{ inputs.build_type || 'debug' }}
+  VERSION_NAME: ${{ inputs.version_name || '1.0.0' }}
+  VERSION_CODE: ${{ inputs.version_code || '1' }}
+  LIBNODE_RUN_ID: ${{ inputs.libnode_run_id || '50567794644' }}
 
 permissions:
   contents: read
@@ -173,7 +197,7 @@ jobs:
           fi
 
       - name: Bundle bot runtime files & pure-JS node_modules into Android assets (excluding Linux x64 binaries)
-        if: ${{ inputs.include_bot_bundle }}
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.include_bot_bundle }}
         run: |
           DEST="android/app/src/main/assets/cuyara-bot"
           rm -rf "$DEST"
