@@ -152,7 +152,7 @@ jobs:
             tests/cuyara-phase1-5-manifest.test.mjs \
             tests/cuyara-phase2a-android-compat.test.mjs \
             tests/cuyara-phase2b-4-android-source.test.mjs \
-            tests/cuyara-final-validation.test.mjs
+            tests/cuyara-final-validation.test.mjs \
             tests/interactive-response.test.mjs
           node scripts/check-android-compat.mjs
 
