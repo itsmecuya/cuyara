@@ -9,14 +9,10 @@
 import fs from "fs";
 import path from "path";
 import crypto from "crypto";
-import { execFile } from "child_process";
-import { promisify } from "util";
 import { downloadContentFromMessage } from "@rexxhayanasi/elaina-baileys";
-import ffmpegInstaller from "@ffmpeg-installer/ffmpeg";
+import { runFfmpeg } from "../../src/lib/system/ffmpeg-loader.js";
 import { ElysiaRuntime } from "../../src/lib/system/bridge.js";
 
-const execFileAsync = promisify(execFile);
-const FFMPEG = ffmpegInstaller?.path || "ffmpeg";
 const webp2mp4 = ElysiaRuntime.webp2mp4;
 const ffmpeg = ElysiaRuntime.ffmpeg;
 
@@ -121,9 +117,7 @@ async function muxVideoWithAudio(videoBuf, audioBuf) {
   fs.writeFileSync(audIn, audioBuf);
 
   try {
-    await execFileAsync(
-      FFMPEG,
-      [
+    await runFfmpeg([
         "-y",
         "-stream_loop",
         "-1",
@@ -149,9 +143,7 @@ async function muxVideoWithAudio(videoBuf, audioBuf) {
         "-movflags",
         "+faststart",
         outMp4,
-      ],
-      { timeout: 120000 },
-    );
+      ], { timeoutMs: 120000 });
     return fs.readFileSync(outMp4);
   } finally {
     try { fs.unlinkSync(vidIn); } catch {}
