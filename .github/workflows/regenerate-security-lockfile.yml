@@ -28,6 +28,7 @@ on:
       - src/lib/features/elysia-audiofx.js
       - src/lib/system/image-processor.js
       - .github/workflows/build-ffmpegkitnext-android.yml
+      - .github/workflows/android-apk.yml
       - src/lib/system/auto-backup.js
       - plugins/owner/backupsc.js
       - src/lib/data/store-backup.js
