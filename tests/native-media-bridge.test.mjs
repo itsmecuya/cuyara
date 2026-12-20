@@ -561,3 +561,37 @@ test("Brat animated sticker generation uses native FFmpegKit instead of brat-can
   assert.match(source, /frame-%04d\.png/);
   assert.doesNotMatch(source, /brat-canvas\/video|os\.tmpdir\(\)/);
 });
+
+test("shared FFmpeg runner translates libx264 jobs to MediaCodec before invoking the Android bridge", async () => {
+  const oldPort = process.env.CUYARA_MEDIA_BRIDGE_PORT;
+  const oldToken = process.env.CUYARA_MEDIA_BRIDGE_TOKEN;
+  const originalFetch = globalThis.fetch;
+  process.env.CUYARA_MEDIA_BRIDGE_PORT = "43211";
+  process.env.CUYARA_MEDIA_BRIDGE_TOKEN = "b".repeat(48);
+  const requests = [];
+  globalThis.fetch = async (url, options = {}) => {
+    requests.push({ url: String(url), options });
+    const payload = String(url).includes("/ffmpeg/exec")
+      ? { ok: true, sessionId: 456 }
+      : { ok: true, status: "success", returnCode: 0 };
+    return { ok: true, status: 200, json: async () => payload };
+  };
+  try {
+    await runFfmpeg([
+      "-y", "-i", "input.mp4", "-c:v", "libx264",
+      "-preset", "fast", "-crf", "22", "-pix_fmt", "yuv420p", "output.mp4",
+    ], { timeoutMs: 2000, maxBuffer: 1024 });
+    const forwarded = JSON.parse(requests[0].options.body).arguments;
+    assert.ok(forwarded.includes("h264_mediacodec"));
+    assert.ok(forwarded.includes("-b:v"));
+    assert.ok(!forwarded.includes("libx264"));
+    assert.ok(!forwarded.includes("-preset"));
+    assert.ok(!forwarded.includes("-crf"));
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (oldPort === undefined) delete process.env.CUYARA_MEDIA_BRIDGE_PORT;
+    else process.env.CUYARA_MEDIA_BRIDGE_PORT = oldPort;
+    if (oldToken === undefined) delete process.env.CUYARA_MEDIA_BRIDGE_TOKEN;
+    else process.env.CUYARA_MEDIA_BRIDGE_TOKEN = oldToken;
+  }
+});
