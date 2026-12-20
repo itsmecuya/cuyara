@@ -7,6 +7,10 @@ on:
     paths:
       - package.json
       - .github/workflows/regenerate-security-lockfile.yml
+      - tests/archive-dependency-compat.test.mjs
+      - src/lib/system/auto-backup.js
+      - plugins/owner/backupsc.js
+      - src/lib/data/store-backup.js
 
 permissions:
   contents: write
