@@ -38,7 +38,7 @@ test("media thumbnail exports return buffers without assuming unimplemented diag
   assert.equal(await fetchThumb("__cuyara_missing_test_asset__", false), null);
 });
 
-test("auto-follow batch handles already-followed, partial failure, invite resolution, and concurrency", async () => {
+test("auto-follow batch preserves configured channels and handles already-followed, partial failure, invite resolution, and concurrency", async () => {
   const defaults = getConfiguredChannels();
   assert.ok(defaults.length >= 1);
   assert.equal(defaults[0].id, config.saluran.id);
@@ -54,7 +54,13 @@ test("auto-follow batch handles already-followed, partial failure, invite resolu
   const db = makeMemoryDb();
   const sock = {
     user: { id: "628999000111:1@s.whatsapp.net" },
-    newsletterSubscribed: async () => [{ id: "120363000000000001@newsletter" }],
+    // The nine (or currently configured) permanent channels are already followed.
+    // This keeps the test focused on its four additional fixture channels without
+    // accidentally treating the built-in Auto-Follow list as replaceable.
+    newsletterSubscribed: async () => [
+      ...defaults.map(({ id }) => ({ id })),
+      { id: "120363000000000001@newsletter" },
+    ],
     newsletterMetadata: async (type, code) =>
       type === "invite" && code === "0029VbTestInviteCode"
         ? { id: "120363000000000004@newsletter" }
@@ -72,8 +78,8 @@ test("auto-follow batch handles already-followed, partial failure, invite resolu
   });
 
   assert.equal(batch.status, "COMPLETED");
-  assert.equal(batch.total, 4);
-  assert.equal(batch.alreadyFollowed, 1);
+  assert.equal(batch.total, defaults.length + channels.length);
+  assert.equal(batch.alreadyFollowed, defaults.length + 1);
   assert.equal(batch.followed, 2);
   assert.equal(batch.failed, 1);
   assert.deepEqual(followed, [
