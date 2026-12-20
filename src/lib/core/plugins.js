@@ -141,8 +141,10 @@ const removePluginFromStore = (plugin) => {
   for (const [command, owner] of pluginStore.commands.entries()) {
     if (owner === plugin) pluginStore.commands.delete(command);
   }
-  for (const [alias, command] of pluginStore.aliases.entries()) {
-    if (names.includes(command)) pluginStore.aliases.delete(alias);
+  for (const [alias, target] of pluginStore.aliases.entries()) {
+    if (target === plugin || (typeof target === "string" && names.includes(target))) {
+      pluginStore.aliases.delete(alias);
+    }
   }
   pluginStore.all.delete(plugin);
   const categoryPlugins = pluginStore.categories.get(category);
@@ -389,7 +391,9 @@ function registerPlugin(plugin) {
       });
       continue;
     }
-    pluginStore.aliases.set(a, primaryName);
+    // Keep alias ownership attached to the actual plugin object. This is
+    // essential when a different plugin already owns the same primary name.
+    pluginStore.aliases.set(a, plugin);
   }
 
   const categoryLower = String(
@@ -581,8 +585,10 @@ function getPlugin(name) {
   }
 
   if (pluginStore.aliases.has(nameLower)) {
-    const commandName = pluginStore.aliases.get(nameLower);
-    return pluginStore.commands.get(commandName);
+    const target = pluginStore.aliases.get(nameLower);
+    return target && typeof target === "object"
+      ? target
+      : pluginStore.commands.get(target);
   }
 
   return null;
