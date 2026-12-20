@@ -57,8 +57,9 @@ addCheck(
 const wfPath = path.join(root, ".github/workflows/android-apk.yml");
 if (fs.existsSync(wfPath)) {
   const wf = fs.readFileSync(wfPath, "utf8");
-  const isManualOnly = wf.includes("workflow_dispatch") && !/^\s*(push|pull_request|schedule):/m.test(wf);
-  addCheck("Manual-only GitHub workflow", isManualOnly, ".github/workflows/android-apk.yml");
+  const hasPush = /^\s*push:/m.test(wf);
+  const hasDispatch = wf.includes("workflow_dispatch");
+  addCheck("GitHub Actions workflow", hasPush && hasDispatch, "Scoped push Debug validation plus manual Debug/Release controls");
 }
 
 const nativeWfPath = path.join(root, ".github/workflows/build-node-android-arm64.yml");
