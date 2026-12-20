@@ -10,7 +10,7 @@
     "build": "node --check server.js && node --check bot-runtime.js && node --check index.js && node --check config.js",
     "lint": "node --check server.js && node --check bot-runtime.js && node --check index.js && node --check config.js",
     "clean-session": "node src/lib/system/clean-session.js",
-    "test": "node --test --test-concurrency=1 tests/*.test.mjs"
+    "test": "node --test --test-force-exit --test-concurrency=1 tests/*.test.mjs"
   },
   "keywords": [
     "whatsapp",
