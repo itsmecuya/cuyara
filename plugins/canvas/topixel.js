@@ -6,7 +6,7 @@
 ✧ channel: https://whatsapp.com/channel/0029Vb9lh6PC6Zvq7Mq3H40d
 ————–· 「 YT : @ITSME-CUYA 」·–————
  */
-import sharp from "sharp";
+import { processImageWithFfmpeg, probeImageWithFfmpeg } from "../../src/lib/system/image-processor.js";
 import { downloadMediaMessage, getContentType } from "@rexxhayanasi/elaina-baileys";
 import te from "../../src/lib/core/error.js";
 
@@ -32,60 +32,14 @@ function getBlock(level) {
 }
 
 async function pixelArt(inputBuffer, level) {
-  const image = sharp(inputBuffer, { limitInputPixels: false }).rotate().ensureAlpha();
-  const meta = await image.metadata();
-
+  const meta = await probeImageWithFfmpeg(inputBuffer);
   const width = meta.width;
   const height = meta.height;
   const block = getBlock(level);
-
-  const input = await image.raw().toBuffer();
-  const output = Buffer.alloc(input.length);
-
-  for (let y = 0; y < height; y += block) {
-    for (let x = 0; x < width; x += block) {
-      let r = 0;
-      let g = 0;
-      let b = 0;
-      let a = 0;
-      let count = 0;
-
-      const maxY = Math.min(y + block, height);
-      const maxX = Math.min(x + block, width);
-
-      for (let yy = y; yy < maxY; yy++) {
-        for (let xx = x; xx < maxX; xx++) {
-          const i = (yy * width + xx) * 4;
-          r += input[i];
-          g += input[i + 1];
-          b += input[i + 2];
-          a += input[i + 3];
-          count++;
-        }
-      }
-
-      r = Math.round(r / count);
-      g = Math.round(g / count);
-      b = Math.round(b / count);
-      a = Math.round(a / count);
-
-      for (let yy = y; yy < maxY; yy++) {
-        for (let xx = x; xx < maxX; xx++) {
-          const i = (yy * width + xx) * 4;
-          output[i] = r;
-          output[i + 1] = g;
-          output[i + 2] = b;
-          output[i + 3] = a;
-        }
-      }
-    }
-  }
-
-  return await sharp(output, {
-    raw: { width, height, channels: 4 }
-  })
-    .png({ compressionLevel: 9, adaptiveFiltering: false })
-    .toBuffer();
+  const smallWidth = Math.max(1, Math.round(width / block));
+  const smallHeight = Math.max(1, Math.round(height / block));
+  const filter = `scale=${smallWidth}:${smallHeight}:flags=area,scale=${width}:${height}:flags=neighbor`;
+  return processImageWithFfmpeg(inputBuffer, ["-vf", filter, "-q:v", "2"]);
 }
 
 async function handler(m, { sock }) {
