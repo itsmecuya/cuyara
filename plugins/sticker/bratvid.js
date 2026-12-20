@@ -42,7 +42,7 @@ const te = ElysiaRuntime.te;
   async function handler(m, { sock }) {
       const text = m.args.join(' ').trim();
       if (!text) {
-          return m.reply(`🎬 *ʙʀᴀᴛ ᴀɴɪᴍᴀᴛᴇᴅ*\\n\\n> Masukkan teks\\n\\n\`Contoh: ${m.prefix}bratvid Hai semua\``);
+          return m.reply(`🎬 *ʙʀᴀᴛ ᴀɴɪᴍᴀᴛᴇᴅ*\n\n> Masukkan teks\n\n\`Contoh: ${m.prefix}bratvid Hai semua\``);
       }
       if (text.length > 180) return m.reply('❌ Teks terlalu panjang. Maksimal 180 karakter.');
 
@@ -54,7 +54,7 @@ const te = ElysiaRuntime.te;
 
       try {
           const bratGen = await getBratGen();
-          const words = text.split(/\\s+/).filter(Boolean);
+          const words = text.split(/\s+/).filter(Boolean);
           const prefixes = [];
           for (let i = 1; i <= words.length; i += 1) {
               prefixes.push(words.slice(0, i).join(' '));
