@@ -156,7 +156,7 @@ const pluginConfig = {
           });
           const availableFilters = `${filterResult.stdout || ''}\n${filterResult.stderr || ''}`;
           const hasVidstab = /vidstabdetect/.test(availableFilters) && /vidstabtransform/.test(availableFilters);
-          const hasDeshake = /\\bdeshake\\b/.test(availableFilters);
+          const hasDeshake = /deshake/.test(availableFilters);
           let stabilizationMethod = "vid.stab Gaussian";
 
           if (hasVidstab) {
@@ -228,7 +228,7 @@ const pluginConfig = {
               `• 📐 *Zoom Pangkas:* \`${zoom}%\`\n` +
               `• ⏱️ *Durasi:* \`${formatDuration(duration)}${durText}\`\n` +
               `• 📦 *Ukuran:* \`${sizeBefore} ➔ ${sizeAfter}\`\n` +
-              `• 🛠️ *Metode:* \`Natural Gaussian (No Distortion)\`\n\n` +
+              `• 🛠️ *Metode:* \`${stabilizationMethod}\`\n\n` +
               `_Video lebih stabil dan bebas dari efek goyang mabuk/zoom aneh!_ 🌿`;
 
           await client.sendMessage(
