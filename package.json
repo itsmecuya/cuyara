@@ -72,5 +72,23 @@
     "tough-cookie": "^5.1.2",
     "undici": "^7.22.0",
     "yt-search": "^2.13.1"
+  },
+  "overrides": {
+    "btch-downloader": {
+      "brace-expansion": "5.1.6",
+      "glob": "15.0.9",
+      "markdown-it": "15.1.1",
+      "clean-jsdoc-theme": "5.5.1"
+    },
+    "esbuild": "0.28.2",
+    "minimatch": "11.0.19",
+    "redstar": {
+      "minimatch": "3.1.5"
+    },
+    "multimatch": {
+      "minimatch": "3.1.5"
+    },
+    "readdir-glob": "4.0.0",
+    "css-what": "8.1.0"
   }
 }
