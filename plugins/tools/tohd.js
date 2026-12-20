@@ -9,6 +9,7 @@
 import { ElysiaRuntime } from '../../src/lib/system/bridge.js'
 import fs from 'fs'
 import os from 'os'
+import { getRuntimeTempDir } from '../../src/lib/system/runtime-env.js'
 import path from 'path'
 import { runFfmpeg } from '../../src/lib/system/ffmpeg-loader.js'
 
@@ -51,8 +52,10 @@ const pluginConfig = {
       reply(global.mess.wait)
 
       const id = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
-      const tempIn = path.join(os.tmpdir(), `swhd_in_${id}.mp4`)
-      const tempOut = path.join(os.tmpdir(), `swhd_out_${id}.mp4`)
+      const tempDir = getRuntimeTempDir('tmp')
+      fs.mkdirSync(tempDir, { recursive: true })
+      const tempIn = path.join(tempDir, `swhd_in_${id}.mp4`)
+      const tempOut = path.join(tempDir, `swhd_out_${id}.mp4`)
 
       try {
           const buffer = await q.download()
