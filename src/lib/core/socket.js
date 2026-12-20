@@ -100,6 +100,15 @@ async function simpleImageToWebp(buffer) {
   return imageToWebp(buffer);
 }
 
+const _WRAPPER_KEYS = [
+  "viewOnceMessage",
+  "viewOnceMessageV2",
+  "viewOnceMessageV2Extension",
+  "documentWithCaptionMessage",
+  "ephemeralMessage",
+  "editedMessage",
+];
+
 function hasNativeFlowButtons(msg, depth = 0) {
   if (!msg || typeof msg !== "object" || depth > 6) return false;
   const buttons = msg.interactiveMessage?.nativeFlowMessage?.buttons;
