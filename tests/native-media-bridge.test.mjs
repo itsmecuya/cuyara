@@ -404,3 +404,23 @@ test("callmp3 remains callable and reports the native WebRTC runtime requirement
   assert.match(source, /Plugin tetap terdaftar dan dapat dipanggil/i);
   assert.doesNotMatch(source, /tambahkan `@roamhq\/wrtc` di tab/);
 });
+
+test("audiosticker2 uses app-private temp storage and FFmpeg libwebp without Sharp", async () => {
+  const fs = await import("node:fs");
+  const source = fs.readFileSync("plugins/tools/audiosticker2.js", "utf8");
+  assert.match(source, /getRuntimeTempDir\("tmp"\)/);
+  assert.match(source, /runFfmpeg/);
+  assert.doesNotMatch(source, /os\.tmpdir\(\)|import\(["']sharp["']\)|from ["']sharp["']/);
+  const workflow = fs.readFileSync(".github/workflows/build-ffmpegkitnext-android.yml", "utf8");
+  assert.match(workflow, /--enable-lib-libwebp/);
+  assert.match(workflow, /--arch=arm64-v8a/);
+});
+
+test("audio cut uses app-private temp storage and does not delete externally downloaded input", async () => {
+  const fs = await import("node:fs");
+  const source = fs.readFileSync("plugins/audio/cut.js", "utf8");
+  assert.match(source, /getRuntimeTempDir\('tmp'\)/);
+  assert.match(source, /ownsInputPath/);
+  assert.match(source, /ownsInputPath && existsSync\(inputPath\)/);
+  assert.doesNotMatch(source, /process\.cwd\(\).*database.*tmp/);
+});
