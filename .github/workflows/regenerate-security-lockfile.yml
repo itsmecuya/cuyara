@@ -18,7 +18,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: security-lockfile-${{ github.ref }}
+  group: security-lockfile-v2-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
