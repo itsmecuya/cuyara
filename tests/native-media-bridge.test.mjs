@@ -668,3 +668,14 @@ test("Android cold start keeps native loading off UI thread and retries slow ser
   assert.match(activity, /checkNativeRuntimeInBackground\(\)/);
   assert.match(activity, /server lokal CUYARA belum siap setelah 60 detik/);
 });
+
+
+test("Timothy Canvas falls back to Android Bitmap/Canvas when the optional N-API binding fails", async () => {
+  const fs = await import("node:fs");
+  const source = fs.readFileSync("src/lib/features/timothy-canvas.cjs", "utf8");
+  assert.match(source, /native-media-bridge\.js/);
+  assert.match(source, /renderNativeStickerCanvas/);
+  assert.match(source, /getRuntimeTempDir\('tmp'\)/);
+  assert.match(source, /sourceImagePath:\s*templatePath/);
+  assert.match(source, /Canvas Timothy tidak dapat dimuat/);
+});
