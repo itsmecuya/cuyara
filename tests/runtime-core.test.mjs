@@ -16,6 +16,9 @@ import {
   restartWhatsApp,
   executeCommandFromApp,
   flushDatabase,
+  togglePlugin,
+  bulkToggleCategory,
+  listPlugins,
 } from "../bot-runtime.js";
 import * as connection from "../src/connection.js";
 import {
@@ -24,7 +27,14 @@ import {
   getPrefixSettings,
   isDuplicateMessage,
 } from "../src/handler.js";
-import { getPlugin, getAllPlugins } from "../src/lib/core/plugins.js";
+import {
+  getPlugin,
+  getAllPlugins,
+  disablePlugin,
+  enablePlugin,
+  isPluginEnabled,
+  getPluginLoadDiagnostics,
+} from "../src/lib/core/plugins.js";
 import { getDatabase } from "../src/lib/data/database.js";
 import {
   checkLoginLockout,
@@ -65,6 +75,30 @@ test("plugin registry loads original CUYARA plugins across categories", () => {
   assert.ok(getPlugin("ping"), "Expected .ping plugin to load");
   assert.ok(getPlugin("bmi"), "Expected .bmi plugin to load");
   assert.ok(getPlugin("uuidgen"), "Expected .uuidgen plugin to load");
+});
+
+test("all bundled plugins remain enabled and cannot be disabled", () => {
+  const plugins = getAllPlugins();
+  assert.ok(plugins.length >= 1200, `Expected >=1200 plugin modules, got ${plugins.length}`);
+  assert.ok(plugins.every((plugin) => plugin?.config?.isEnabled === true));
+  assert.equal(disablePlugin("menu"), false);
+  assert.equal(isPluginEnabled("menu"), true);
+  assert.equal(enablePlugin("menu"), true);
+  assert.equal(togglePlugin("menu", false).ok, false);
+  assert.equal(isPluginEnabled("menu"), true);
+  const listed = listPlugins();
+  assert.ok(listed.length >= 1200);
+  assert.ok(listed.every((plugin) => plugin.isEnabled === true));
+  const diagnostics = getPluginLoadDiagnostics();
+  assert.equal(diagnostics.scannedFiles, diagnostics.loadedFiles + diagnostics.failedFiles.length);
+  assert.ok(diagnostics.scannedFiles >= 1200);
+});
+
+test("category bulk actions cannot disable any plugin", () => {
+  const result = bulkToggleCategory("maker", false);
+  assert.equal(result.ok, false);
+  assert.equal(result.enabled, true);
+  assert.ok(getAllPlugins().every((plugin) => plugin.config.isEnabled === true));
 });
 
 test("prefix and command parser handles standard prefixes and no-prefix", () => {
