@@ -8,7 +8,7 @@
  */
 import fs from 'fs'
 import path from 'path'
-import archiver from 'archiver'
+import { ZipArchive } from 'archiver'
 import * as timeHelper from '../core/time.js'
 import config from '../../../config.js'
 import { getAppDir, getDbBaseDir, getDbMainDir, getStorageBaseDir, getRuntimeTempDir } from '../system/runtime-env.js'
@@ -44,7 +44,7 @@ async function createDatabaseBackup() {
         const backupPath = path.join(tempDir, `store_backup_${timestamp}.zip`)
 
         const output = fs.createWriteStream(backupPath)
-        const archive = archiver('zip', { zlib: { level: 9 } })
+        const archive = new ZipArchive({ zlib: { level: 9 } })
 
         const metadata = getBackupMetadata()
         let fileCount = 0
