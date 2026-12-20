@@ -678,6 +678,6 @@ test("Timothy Canvas falls back to Android Bitmap/Canvas when the optional N-API
   assert.match(source, /getRuntimeTempDir\('tmp'\)/);
   assert.match(source, /sourceImagePath:\s*templatePath/);
   assert.ok(source.includes(String.raw`split(/\s+/)`));
-  assert.ok(source.includes(String.raw`lines.join('\\n')`));
+  assert.ok(source.includes(String.raw`lines.join('\n')`));
   assert.match(source, /Canvas Timothy tidak dapat dimuat/);
 });
