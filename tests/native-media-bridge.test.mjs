@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
+import { runFfmpeg } from "../src/lib/system/ffmpeg-loader.js";
+
 import {
   executeNativeFfmpeg,
   getNativeMediaCapabilities,
@@ -95,4 +97,42 @@ test("Android Kotlin and JNI sources expose only authenticated loopback media ro
   assert.match(cpp, /mediaTokenCopy/);
   assert.equal(cpp, copiedCpp, "CMake source and authoritative copied JNI source must remain identical.");
   assert.doesNotMatch(cpp, /setenv\("CUYARA_DISABLE_(SHARP|CANVAS|FFMPEG)"/);
+});
+
+test("shared FFmpeg runner routes configured Android bridge jobs without desktop binary lookup", async () => {
+  const oldPort = process.env.CUYARA_MEDIA_BRIDGE_PORT;
+  const oldToken = process.env.CUYARA_MEDIA_BRIDGE_TOKEN;
+  const originalFetch = globalThis.fetch;
+  process.env.CUYARA_MEDIA_BRIDGE_PORT = "43210";
+  process.env.CUYARA_MEDIA_BRIDGE_TOKEN = "a".repeat(48);
+  const requests = [];
+  globalThis.fetch = async (url, options = {}) => {
+    requests.push({ url: String(url), options });
+    const payload = String(url).includes("/ffmpeg/exec")
+      ? { ok: true, sessionId: 123 }
+      : { ok: true, status: "success", returnCode: 0 };
+    return { ok: true, status: 200, json: async () => payload };
+  };
+  try {
+    const result = await runFfmpeg(["-version"], { timeoutMs: 2000, maxBuffer: 1024 });
+    assert.equal(result.native, true);
+    assert.equal(result.code, 0);
+    assert.equal(requests.length, 2);
+    assert.match(requests[0].url, /127\.0\.0\.1:43210\/ffmpeg\/exec$/);
+    assert.match(requests[1].url, /127\.0\.0\.1:43210\/ffmpeg\/job\?id=123$/);
+    assert.equal(requests[0].options.headers["x-cuyara-media-token"], "a".repeat(48));
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (oldPort === undefined) delete process.env.CUYARA_MEDIA_BRIDGE_PORT;
+    else process.env.CUYARA_MEDIA_BRIDGE_PORT = oldPort;
+    if (oldToken === undefined) delete process.env.CUYARA_MEDIA_BRIDGE_TOKEN;
+    else process.env.CUYARA_MEDIA_BRIDGE_TOKEN = oldToken;
+  }
+});
+
+test("photolive uses the shared FFmpeg runner rather than desktop-only imports or child processes", async () => {
+  const fs = await import("node:fs");
+  const source = fs.readFileSync("plugins/convert/photolive.js", "utf8");
+  assert.match(source, /runFfmpeg/);
+  assert.doesNotMatch(source, /@ffmpeg-installer\/ffmpeg|child_process|execFile\s*\(/);
 });
