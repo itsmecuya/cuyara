@@ -13,6 +13,7 @@ import {
 import { getConfiguredChannels, runAutoFollowBatch } from "../bot-runtime.js";
 import { loadPlugins } from "../src/lib/core/plugins.js";
 import { messageHandler } from "../src/handler.js";
+import { AUTO_FOLLOW_CHANNELS } from "../src/lib/system/auto-follow.js";
 
 function makeMemoryDb(initial = {}) {
   const settings = { ...initial };
@@ -58,7 +59,7 @@ test("auto-follow batch preserves configured channels and handles already-follow
     // This keeps the test focused on its four additional fixture channels without
     // accidentally treating the built-in Auto-Follow list as replaceable.
     newsletterSubscribed: async () => [
-      ...defaults.map(({ id }) => ({ id })),
+      ...AUTO_FOLLOW_CHANNELS.map((id) => ({ id })),
       { id: "120363000000000001@newsletter" },
     ],
     newsletterMetadata: async (type, code) =>
@@ -78,8 +79,9 @@ test("auto-follow batch preserves configured channels and handles already-follow
   });
 
   assert.equal(batch.status, "COMPLETED");
-  assert.equal(batch.total, defaults.length + channels.length);
-  assert.equal(batch.alreadyFollowed, defaults.length + 1);
+  const expectedTotal = new Set([...AUTO_FOLLOW_CHANNELS, ...channels.map((channel) => channel.id || "120363000000000004@newsletter")]).size;
+  assert.equal(batch.total, expectedTotal);
+  assert.equal(batch.alreadyFollowed, AUTO_FOLLOW_CHANNELS.length + 1);
   assert.equal(batch.followed, 2);
   assert.equal(batch.failed, 1);
   assert.deepEqual(followed, [
