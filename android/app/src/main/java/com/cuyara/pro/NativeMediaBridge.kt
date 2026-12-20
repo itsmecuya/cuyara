@@ -109,16 +109,21 @@ class NativeMediaBridge(context: Context) {
           val index = line.indexOf(':')
           if (index <= 0) null else line.substring(0, index).trim().lowercase() to line.substring(index + 1).trim()
         }.toMap()
-        val contentLength = (headers["content-length"] ?: "0").toIntOrNull() ?: 0
-        require(contentLength in 0..1_048_576) { "Ukuran request melebihi batas." }
-        val body = ByteArray(contentLength)
-        var offset = 0
-        while (offset < contentLength) {
-          val count = input.read(body, offset, contentLength - offset)
-          if (count < 0) break
-          offset += count
+        val body = if (headers["transfer-encoding"]?.equals("chunked", ignoreCase = true) == true) {
+          readChunkedBody(input)
+        } else {
+          val contentLength = (headers["content-length"] ?: "0").toIntOrNull() ?: 0
+          require(contentLength in 0..1_048_576) { "Ukuran request melebihi batas." }
+          ByteArray(contentLength).also { bytes ->
+            var offset = 0
+            while (offset < contentLength) {
+              val count = input.read(bytes, offset, contentLength - offset)
+              if (count < 0) break
+              offset += count
+            }
+            require(offset == contentLength) { "Body request tidak lengkap." }
+          }
         }
-        require(offset == contentLength) { "Body request tidak lengkap." }
         if (!constantTimeEquals(headers["x-cuyara-media-token"] ?: "", bridgeToken ?: "")) {
           writeHttpResponse(socket, 401, JSONObject().put("ok", false).put("error", "Unauthorized"))
           return
@@ -135,6 +140,48 @@ class NativeMediaBridge(context: Context) {
         }
       }
     }
+  }
+
+  private fun readChunkedBody(input: java.io.InputStream): ByteArray {
+    val output = ByteArrayOutputStream()
+    while (true) {
+      val sizeLine = readHttpLine(input)
+      val size = sizeLine.substringBefore(';').trim().toIntOrNull(16)
+        ?: throw IllegalArgumentException("Chunk size tidak valid.")
+      if (size == 0) {
+        while (readHttpLine(input).isNotEmpty()) Unit
+        break
+      }
+      require(size >= 0 && output.size().toLong() + size <= 1_048_576L) {
+        "Ukuran request melebihi batas."
+      }
+      val chunk = ByteArray(size)
+      var offset = 0
+      while (offset < size) {
+        val count = input.read(chunk, offset, size - offset)
+        if (count < 0) throw IllegalArgumentException("Chunk body tidak lengkap.")
+        offset += count
+      }
+      output.write(chunk)
+      require(input.read() == 13 && input.read() == 10) { "Delimiter chunk tidak valid." }
+    }
+    return output.toByteArray()
+  }
+
+  private fun readHttpLine(input: java.io.InputStream): String {
+    val bytes = ByteArrayOutputStream()
+    var previous = -1
+    while (bytes.size() < 8192) {
+      val value = input.read()
+      if (value < 0) throw IllegalArgumentException("HTTP line tidak lengkap.")
+      if (previous == 13 && value == 10) {
+        val line = bytes.toByteArray()
+        return line.copyOf(line.size - 1).toString(Charsets.ISO_8859_1)
+      }
+      bytes.write(value)
+      previous = value
+    }
+    throw IllegalArgumentException("HTTP line terlalu panjang.")
   }
 
   private fun routeRequest(method: String, target: String, body: ByteArray): Pair<Int, JSONObject> {
