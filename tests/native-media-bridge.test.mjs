@@ -657,3 +657,14 @@ test("regular sticker pipeline uses FFmpegKitNext and always cleans temporary me
   assert.match(socket, /runFfmpeg\(\[/);
   assert.doesNotMatch(socket, /getSharp|configureFluentFfmpeg|fluent-ffmpeg/);
 });
+
+
+test("Android cold start keeps native loading off UI thread and retries slow server readiness", async () => {
+  const fs = await import("node:fs");
+  const activity = fs.readFileSync("android/app/src/main/java/com/cuyara/pro/MainActivity.kt", "utf8");
+  assert.match(activity, /Thread\(\s*\{/);
+  assert.match(activity, /"cuyara-native-loader"/);
+  assert.match(activity, /attempts < 120/);
+  assert.match(activity, /checkNativeRuntimeInBackground\(\)/);
+  assert.match(activity, /server lokal CUYARA belum siap setelah 60 detik/);
+});
