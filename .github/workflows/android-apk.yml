@@ -170,8 +170,6 @@ jobs:
           test -s "$DST/libcuyara_node_bridge.so.sha256" || { echo "::error::JNI bridge checksum file is missing."; exit 1; }
           (cd "$DST" && sha256sum -c libnode.so.sha256 && sha256sum -c libcuyara_node_bridge.so.sha256)
 
-      - name: Final release-readiness audit (after native runtime download)
-        run: node scripts/audit-release-readiness.mjs
           # CMake compiles the JNI bridge from source; keep the verified prebuilt bridge out of jniLibs to avoid packaging it twice.
           rm -f "$DST/libcuyara_node_bridge.so" "$DST/libcuyara_node_bridge.so.sha256"
           if [ ! -d "${ANDROID_HOME}/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64" ] || [ ! -x "${ANDROID_HOME}/cmake/3.22.1/bin/cmake" ]; then
@@ -181,6 +179,9 @@ jobs:
           else
             echo "Verified real ARM64 Node.js runtime and JNI bridge — using cached NDK r27c & CMake 3.22.1"
           fi
+
+      - name: Final release-readiness audit (after native runtime download)
+        run: node scripts/audit-release-readiness.mjs
 
       - name: Sync Android native C++ & AMOLED Purple resources
         run: |
