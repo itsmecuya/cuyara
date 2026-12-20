@@ -29,9 +29,12 @@ on:
       - plugins/sticker/tovideo.js
       - plugins/sticker/sticker2.js
       - plugins/sticker/bratvid.js
+      - plugins/sticker/antic.js
+      - plugins/sticker/attp.js
       - plugins/sticker/bratgojo.js
       - plugins/sticker/smeme.js
       - plugins/convert/compressvid.js
+      - plugins/convert/tomp3.js
       - plugins/download/dailymotiondl.js
       - plugins/download/terabox.js
       - plugins/premium/swhd.js
