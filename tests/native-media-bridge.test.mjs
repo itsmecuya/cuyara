@@ -178,3 +178,13 @@ test("media trimming uses shared FFmpeg runner for audio and video", async () =>
   assert.match(source, /runFfmpeg/);
   assert.doesNotMatch(source, /execFileAsync|@ffmpeg-installer|child_process/);
 });
+
+test("tovn and voice plugins use shared FFmpeg runner instead of stripped desktop binaries", async () => {
+  const fs = await import("node:fs");
+  for (const file of ["plugins/convert/tovn.js", "plugins/convert/voice.js"]) {
+    const source = fs.readFileSync(file, "utf8");
+    assert.match(source, /runFfmpeg/);
+    assert.doesNotMatch(source, /@ffmpeg-installer\/ffmpeg|child_process|spawn\s*\(/);
+    assert.match(source, /finally\s*\{/);
+  }
+});
