@@ -12,10 +12,7 @@ import fs from 'fs'
 import os from 'os'
 import path from 'path'
 import * as cheerio from 'cheerio'
-import { execFile } from 'node:child_process'
-import { promisify } from 'node:util'
-
-  const execFileAsync = promisify(execFile)
+import { runFfmpeg } from '../../src/lib/system/ffmpeg-loader.js'
 
   const BASE_URL = 'https://nekopoi.care'
   const USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
@@ -207,7 +204,7 @@ import { promisify } from 'node:util'
           }
           await new Promise((res, rej) => { ws.end(res); ws.on('error', rej) })
 
-          await execFileAsync('ffmpeg', ['-y', '-i', tsPath, '-c', 'copy', '-bsf:a', 'aac_adtstoasc', outputPath], { timeout: 180000 })
+          await runFfmpeg(['-y', '-i', tsPath, '-c', 'copy', '-bsf:a', 'aac_adtstoasc', outputPath], { timeoutMs: 180000 })
       } finally {
           fs.rm(tsPath, { force: true }, () => {})
       }
@@ -219,7 +216,7 @@ import { promisify } from 'node:util'
       const headers = `Referer: ${stream.referer}\r\nOrigin: ${stream.origin}\r\n`
 
       try {
-          await execFileAsync('ffmpeg', [
+          await runFfmpeg([
               '-y',
               '-user_agent', USER_AGENT,
               '-headers', headers,
@@ -227,7 +224,7 @@ import { promisify } from 'node:util'
               '-c', 'copy',
               '-bsf:a', 'aac_adtstoasc',
               outputPath
-          ], { timeout: 180000, maxBuffer: 1024 * 1024 * 8 })
+          ], { timeoutMs: 180000, maxBuffer: 1024 * 1024 * 8 })
       } catch (e) {
           console.warn('[nekopoi] ffmpeg gagal, coba cadangan fetch:', String(e.message).split('\n').pop())
           await downloadViaFetch(stream.url, stream, outputPath)
