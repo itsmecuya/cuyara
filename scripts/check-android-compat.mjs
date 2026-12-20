@@ -43,7 +43,8 @@ addCheck(
 
 const hasEmbeddedLibNode =
   fs.existsSync(path.join(root, "android/app/src/main/cpp/prebuilt/arm64-v8a/libnode.so")) ||
-  fs.existsSync(path.join(root, "android/app/src/main/jniLibs/arm64-v8a/libnode.so"));
+  fs.existsSync(path.join(root, "android/app/src/main/jniLibs/arm64-v8a/libnode.so")) ||
+  fs.existsSync(path.join(root, "android/app/src/main/cpp/prebuilt/arm64-v8a/libnode.so"));
 addCheck(
   "Embedded Android Node.js runtime",
   hasEmbeddedLibNode,
