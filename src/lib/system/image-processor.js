@@ -29,7 +29,7 @@ export async function processImageWithFfmpeg(inputBuffer, argumentsList, { timeo
     throw new TypeError("Argumen image processor harus berupa array string.");
   }
   return withImageTempFiles(inputBuffer, async ({ inputPath, outputPath: defaultOutputPath }) => {
-    const outputPath = path.join(path.dirname(defaultOutputPath), "output." + (format === "png" ? "png" : "jpg"));
+    const outputPath = path.join(path.dirname(defaultOutputPath), "output." + (format === "png" ? "png" : format === "webp" ? "webp" : "jpg"));
     await runFfmpeg([
       "-y", "-hide_banner", "-loglevel", "error",
       "-i", inputPath, ...argumentsList, "-map_metadata", "-1",
