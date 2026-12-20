@@ -96,6 +96,12 @@ test("auto-follow batch handles already-followed, partial failure, invite resolu
 });
 
 test("rich menu command is dispatched through the current message handler", async () => {
+  const fs = await import("node:fs");
+  const os = await import("node:os");
+  const path = await import("node:path");
+  const { initDatabase } = await import("../src/lib/data/database.js");
+  const dbDir = fs.mkdtempSync(path.join(os.tmpdir(), "cuyara-richmenu-test-"));
+  await initDatabase(dbDir);
   await loadPlugins("./plugins");
   const sent = [];
   const sock = {
@@ -117,6 +123,6 @@ test("rich menu command is dispatched through the current message handler", asyn
     },
     sock,
   );
-  assert.ok(sent.length >= 1, "the handler should send a response for #richmenu");
+  assert.ok(sent.length >= 1, "the handler should send a response for .richmenu");
   assert.equal(JSON.stringify(sent[0]).includes("c.termai.cc"), false);
 });
