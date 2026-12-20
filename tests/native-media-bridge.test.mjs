@@ -70,6 +70,13 @@ test("Android Kotlin and JNI sources expose only authenticated loopback media ro
   assert.match(rankCanvas, /renderNativeStickerCanvas/);
   assert.match(bratVideo, /executeNativeFfmpeg/);
   assert.match(bratVideo, /renderNativeStickerCanvas/);
+  const bratEmoji = fs.readFileSync(
+    path.resolve("src/lib/core/brat-emoji.js"),
+    "utf8",
+  );
+  assert.match(bratEmoji, /renderNativeBratAnimation/);
+  assert.match(bratEmoji, /executeNativeFfmpeg/);
+  assert.match(bratEmoji, /renderNativeStickerCanvas/);
   assert.doesNotMatch(bratVideo, /import \{ createCanvas \} from "@napi-rs\/canvas"/);
   assert.match(kotlin, /InetAddress\.getByName\("127\.0\.0\.1"\)/);
   assert.match(kotlin, /x-cuyara-media-token/);
