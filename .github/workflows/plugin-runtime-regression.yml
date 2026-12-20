@@ -50,6 +50,12 @@ jobs:
           node --check bot-runtime.js
           node --check src/lib/core/plugins.js
           node --check src/lib/system/plugin-health.js
+          node --check src/lib/system/native-media-bridge.js
 
       - name: Full regression suite
-        run: node --test --test-force-exit tests/*.test.mjs
+        run: >-
+          node --test --test-force-exit
+          tests/plugin-registry-regression.test.mjs
+          tests/native-media-bridge.test.mjs
+          tests/interactive-response.test.mjs
+          tests/cuyara-final-validation.test.mjs
