@@ -212,7 +212,7 @@ async function extendSocket(sock) {
 
   sock.sendImageAsSticker = async (jid, input, m, options = {}) => {
     const buffer = await resolveInput(input);
-    const webpBuffer = await imageToWebp(buffer);
+    let webpBuffer = await imageToWebp(buffer);
     try {
       webpBuffer = await addExifToWebp(webpBuffer, {
         packname: options.packname ?? DEFAULT_METADATA.packname,
