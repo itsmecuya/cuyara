@@ -394,3 +394,13 @@ test("NAPI Canvas rasterizes SVG and encodes PNG/WebP for Android-compatible ren
   assert.ok(webp.length > 20);
   assert.equal(webp.toString("ascii", 8, 12), "WEBP");
 });
+
+test("callmp3 remains callable and reports the native WebRTC runtime requirement", async () => {
+  const fs = await import("node:fs");
+  const source = fs.readFileSync("plugins/owner/callmp3.js", "utf8");
+  assert.match(source, /async function hasWrtc\(\)/);
+  assert.match(source, /await import\("@roamhq\/wrtc"\)/);
+  assert.match(source, /adapter WebRTC native belum tersedia/i);
+  assert.match(source, /Plugin tetap terdaftar dan dapat dipanggil/i);
+  assert.doesNotMatch(source, /tambahkan `@roamhq\/wrtc` di tab/);
+});
