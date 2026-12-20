@@ -221,7 +221,7 @@ export async function runFfmpeg(argumentsList, {
   if (isNativeMediaBridgeConfigured()) {
     let nativeArgs = argumentsList;
     let result;
-    if (process.platform === "android" && argumentsList.includes("libx264")) {
+    if (argumentsList.includes("libx264")) {
       nativeArgs = prepareAndroidFfmpegArgs(argumentsList);
       try {
         result = await executeNativeFfmpeg(nativeArgs, { timeoutMs });
