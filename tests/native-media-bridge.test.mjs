@@ -640,6 +640,7 @@ test("regular sticker commands use the shared Android-native FFmpeg pipeline", a
 test("regular sticker pipeline uses FFmpegKitNext and always cleans temporary media", async () => {
   const fs = await import("node:fs");
   const plugin = fs.readFileSync("plugins/sticker/sticker.js", "utf8");
+  const sticker2 = fs.readFileSync("plugins/sticker/sticker2.js", "utf8");
   const socket = fs.readFileSync("src/lib/core/socket.js", "utf8");
   assert.match(plugin, /runFfmpeg/);
   assert.match(plugin, /-c:v", "mpeg4"/);
