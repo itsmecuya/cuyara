@@ -15,7 +15,11 @@ import fsSync from "node:fs";
 import path from "node:path";
 import ffmpegStatic from "ffmpeg-static";
 import ffmpegInstaller from "@ffmpeg-installer/ffmpeg";
-import { createCanvas } from "@napi-rs/canvas";
+import {
+  isNativeMediaBridgeConfigured,
+  renderNativeStickerCanvas,
+  executeNativeFfmpeg,
+} from "../../src/lib/system/native-media-bridge.js";
 import config from "../../config.js";
 import { renderBratAnimation, hasEmoji } from "../../src/lib/core/brat-emoji.js";
 import { fetchFaaMediaBuffer, fetchTtsOpusBuffer } from "../../src/lib/features/faa-api.js";
@@ -25,6 +29,34 @@ const FFMPEG_BIN =
   (ffmpegStatic && fsSync.existsSync(ffmpegStatic) ? ffmpegStatic : null) ||
   ffmpegInstaller?.path ||
   "ffmpeg";
+
+async function runFfmpeg(args, options = {}) {
+  if (isNativeMediaBridgeConfigured()) {
+    return executeNativeFfmpeg(args, {
+      timeoutMs: Number(options.timeout || 120000),
+      pollIntervalMs: 300,
+    });
+  }
+  return execFileAsync(FFMPEG_BIN, args, options);
+}
+
+function wrapBratText(value, maxChars = 16, maxLines = 6) {
+  const words = String(value || "").trim().split(/\s+/).filter(Boolean);
+  const lines = [];
+  let line = "";
+  for (const word of words) {
+    const next = line ? `${line} ${word}` : word;
+    if (next.length > maxChars && line) {
+      lines.push(line);
+      line = word;
+    } else {
+      line = next;
+    }
+    if (lines.length >= maxLines) break;
+  }
+  if (line && lines.length < maxLines) lines.push(line);
+  return lines.join("\n").slice(0, 96);
+}
 
 const { prepareWAMessageMedia, proto } = baileys;
 
@@ -184,6 +216,34 @@ function isValidMediaMagic(buf) {
  * Dipakai bila teks mengandung emoji atau API bratvid gagal.
  */
 async function renderLocalBratAnimatedWebp(text, outWebpPath, outMp4Path = null) {
+  if (isNativeMediaBridgeConfigured()) {
+    const framePath = await renderNativeStickerCanvas({
+      width: 512,
+      height: 512,
+      text: wrapBratText(text),
+      backgroundColor: -1,
+      textColor: -16777216,
+      fontSizePx: 48,
+    });
+    const outputPath = outMp4Path || outWebpPath;
+    try {
+      const common = [
+        "-y",
+        "-loop", "1",
+        "-i", framePath,
+        "-t", "3",
+        "-vf", "zoompan=z='min(zoom+0.0015,1.08)':d=45:s=512x512:fps=15,format=yuv420p",
+      ];
+      const codec = outMp4Path
+        ? ["-an", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p"]
+        : ["-an", "-c:v", "libwebp_anim", "-loop", "0", "-q:v", "80"];
+      await executeNativeFfmpeg([...common, ...codec, outputPath], { timeoutMs: 120000 });
+      return await fs.readFile(outputPath);
+    } finally {
+      await fs.unlink(framePath).catch(() => {});
+    }
+  }
+
   const buf = await renderBratAnimation(text, {
     format: outMp4Path ? "mp4" : "webp",
     ffmpegBin: FFMPEG_BIN,
@@ -257,8 +317,7 @@ async function handler(m, { sock, text, args }) {
       }
 
       try {
-        await execFileAsync(
-          FFMPEG_BIN,
+        await runFfmpeg(
           [
             "-y",
             "-stream_loop", "-1",
@@ -325,8 +384,7 @@ async function handler(m, { sock, text, args }) {
       } else {
         await fs.writeFile(vidInPath, vidBuf);
         try {
-          await execFileAsync(
-            FFMPEG_BIN,
+          await runFfmpeg(
             [
               "-y",
               "-i", vidInPath,
