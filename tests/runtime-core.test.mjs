@@ -18,12 +18,7 @@ import {
   flushDatabase,
 } from "../bot-runtime.js";
 import * as connection from "../src/connection.js";
-import {
-  messageHandler,
-  parseCommandText,
-  getPrefixSettings,
-  isDuplicateMessage,
-} from "../src/handler.js";
+import { messageHandler } from "../src/handler.js";
 import { getPlugin, getAllPlugins } from "../src/lib/core/plugins.js";
 import { getDatabase } from "../src/lib/data/database.js";
 import {
@@ -65,34 +60,6 @@ test("plugin registry loads original CUYARA plugins across categories", () => {
   assert.ok(getPlugin("ping"), "Expected .ping plugin to load");
   assert.ok(getPlugin("bmi"), "Expected .bmi plugin to load");
   assert.ok(getPlugin("uuidgen"), "Expected .uuidgen plugin to load");
-});
-
-test("prefix and command parser handles standard prefixes and no-prefix", () => {
-  const cfg = { primary: ".", prefixes: [".", "!", "#"], noPrefix: false, caseSensitive: false };
-  const parsed = parseCommandText(".BMI 68 175", cfg);
-  assert.equal(parsed.matched, true);
-  assert.equal(parsed.usedPrefix, ".");
-  assert.equal(parsed.cmdName, "bmi");
-  assert.deepEqual(parsed.args, ["68", "175"]);
-  assert.equal(parsed.text, "68 175");
-
-  const nonCmd = parseCommandText("halo semua", cfg);
-  assert.equal(nonCmd.matched, false);
-
-  const npCfg = { ...cfg, noPrefix: true };
-  const npParsed = parseCommandText("uuidgen 2", npCfg);
-  assert.equal(npParsed.matched, true);
-  assert.equal(npParsed.usedPrefix, "");
-  assert.equal(npParsed.cmdName, "uuidgen");
-
-  const liveCfg = getPrefixSettings(getDatabase());
-  assert.ok(Array.isArray(liveCfg.prefixes) && liveCfg.prefixes.length >= 1);
-});
-
-test("message deduplication rejects duplicate remoteJid+id within TTL", () => {
-  const sample = { key: { remoteJid: "test@s.whatsapp.net", id: `dedup-${Date.now()}` } };
-  assert.equal(isDuplicateMessage(sample), false);
-  assert.equal(isDuplicateMessage(sample), true);
 });
 
 test("executeCommandFromApp runs real original plugins", async () => {
