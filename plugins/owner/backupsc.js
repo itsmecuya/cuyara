@@ -9,7 +9,7 @@
 import moment from "moment-timezone";
 import fs from "fs";
 import path from "path";
-import archiver from "archiver";
+import { ZipArchive } from "archiver";
 import config from "../../config.js";
 import te from "../../src/lib/core/error.js";
 const pluginConfig = {
@@ -117,7 +117,7 @@ async function handler(m, { sock }) {
     const zipFilePath = path.join(backupDir, zipFileName);
 
     const output = fs.createWriteStream(zipFilePath);
-    const archive = archiver("zip", { zlib: { level: 9 } });
+    const archive = new ZipArchive({ zlib: { level: 9 } });
     let fileCount = 0;
 
     await new Promise((resolve, reject) => {
