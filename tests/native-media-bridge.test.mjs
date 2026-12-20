@@ -310,3 +310,18 @@ test("pool media tools use FFmpegKit instead of desktop spawn or Sharp", async (
   assert.match(source, /processImageWithFfmpeg/);
   assert.doesNotMatch(source, /from ["']sharp["']|from ["']@ffmpeg-installer\\/ffmpeg["']|spawn\\s*\\(/);
 });
+
+test("additional sticker and maker image routes use the native FFmpeg image adapter", async () => {
+  const fs = await import("node:fs");
+  for (const file of [
+    "plugins/maker/topixel.js",
+    "plugins/sticker/pack.js",
+    "plugins/download/ttstiker.js"
+  ]) {
+    const source = fs.readFileSync(file, "utf8");
+    assert.match(source, /processImageWithFfmpeg|processAnimatedWebpWithFfmpeg/);
+    assert.doesNotMatch(source, /from ["']sharp["']|require\(["']sharp["']\)/);
+  }
+  const helper = fs.readFileSync("src/lib/system/image-processor.js", "utf8");
+  assert.match(helper, /processAnimatedWebpWithFfmpeg/);
+});
