@@ -7,7 +7,7 @@
 ————–· 「 YT : @ITSME-CUYA 」·–————
  */
 import axios from "axios";
-import sharp from "sharp";
+import { processImageWithFfmpeg } from "../../src/lib/system/image-processor.js";
 import config from "../../config.js";
 import { getDatabase } from "../../src/lib/data/database.js";
 import {
@@ -95,17 +95,13 @@ async function getInlineThumbDataUri(url) {
     });
     const raw = Buffer.from(res.data);
     // Ukuran ringkas agar payload richResponseMessage tetap di bawah batas WhatsApp
-    const compressed = await sharp(raw)
-      .rotate()
-      .resize({ width: 380, withoutEnlargement: true })
-      .jpeg({ quality: 52, mozjpeg: true })
-      .toBuffer();
+    const compressed = await processImageWithFfmpeg(raw, [
+      "-vf", "scale=380:-2:force_original_aspect_ratio=decrease", "-q:v", "18"
+    ]);
     if (compressed.length > 14000) {
-      const smaller = await sharp(raw)
-        .rotate()
-        .resize({ width: 300, withoutEnlargement: true })
-        .jpeg({ quality: 45, mozjpeg: true })
-        .toBuffer();
+      const smaller = await processImageWithFfmpeg(raw, [
+        "-vf", "scale=300:-2:force_original_aspect_ratio=decrease", "-q:v", "23"
+      ]);
       const dataUri = `data:image/jpeg;base64,${smaller.toString("base64")}`;
       _cachedMenuThumb = { url, dataUri };
       return dataUri;
