@@ -442,3 +442,13 @@ test("Android media plugins keep temporary files under the app-private runtime d
     assert.doesNotMatch(source, /os\.tmpdir\(\)|process\.cwd\(\).*storage.*temp/, file);
   }
 });
+
+test("video stabilizer supports FFmpeg built-in deshake when GPL vid.stab is absent", async () => {
+  const fs = await import("node:fs");
+  const source = fs.readFileSync("plugins/tools/stabilize.js", "utf8");
+  assert.match(source, /const hasVidstab/);
+  assert.match(source, /const hasDeshake = \/deshake\//);
+  assert.match(source, /deshake=rx=/);
+  assert.match(source, /stabilizationMethod/);
+  assert.doesNotMatch(source, /filter vid\.stab; fitur stabilisasi belum didukung/);
+});
