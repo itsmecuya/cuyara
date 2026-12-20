@@ -163,10 +163,7 @@ jobs:
             mkdir -p "$DST"
             cp -r "$SRC"/* "$DST/"
           fi
-          if [ -s "$DST/libc++_shared.so" ]; then
-            mkdir -p android/app/src/main/jniLibs/arm64-v8a
-            cp -f "$DST/libc++_shared.so" android/app/src/main/jniLibs/arm64-v8a/libc++_shared.so
-          fi
+          # libc++_shared.so is already included via the cpp/prebuilt sourceSet; do not copy it into jniLibs a second time.
           # Never continue with a shell-only APK: the native runtime is mandatory.
           test -s "$DST/libnode.so" || { echo "::error::Real libnode.so (arm64-v8a) is required. Supply libnode_run_id from a successful Phase 2B workflow run."; exit 1; }
           test -s "$DST/libnode.so.sha256" || { echo "::error::libnode.so checksum file is missing."; exit 1; }
