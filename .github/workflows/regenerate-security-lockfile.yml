@@ -11,6 +11,7 @@ on:
       - src/lib/system/auto-backup.js
       - plugins/owner/backupsc.js
       - src/lib/data/store-backup.js
+      - src/lib/core/socket.js
 
 permissions:
   contents: write
