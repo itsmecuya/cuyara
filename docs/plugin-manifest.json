@@ -1,15 +1,15 @@
 {
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-19T19:12:28.074Z",
-  "note": "Inventaris statis Fase 1.5 — tidak mengubah loader produksi dan tidak mengaktifkan plugin yang dinonaktifkan.",
+  "generatedAt": "2026-12-21T17:43:17.802Z",
+  "note": "Inventaris statis Fase 1.5; entri stale plugins/owner/autostory.js yang tidak ada pada repository direkonsiliasi dari manifest. Tidak ada modul yang dihapus oleh perubahan ini; loader produksi tidak diubah.",
   "guards": {
     "pluginsUtamaAbsent": true,
     "loaderModified": false,
     "disabledPluginsPreserved": true
   },
   "summary": {
-    "totalFiles": 1275,
-    "pureJs": 1126,
+    "totalFiles": 1274,
+    "pureJs": 1125,
     "anyNativeDep": 149,
     "byNativeDep": {
       "sharp": 32,
@@ -28,8 +28,8 @@
     "pluginsWithDuplicateCommand": 61,
     "pluginsWithDuplicateAlias": 63,
     "lazyCandidates": {
-      "total": 1079,
-      "safePureJs": 985,
+      "total": 1078,
+      "safePureJs": 984,
       "safeNativeDeferred": 94,
       "eagerRequired": 106,
       "collisionReview": 87,
@@ -55,7 +55,7 @@
       "main": 21,
       "maker": 154,
       "menfess": 11,
-      "owner": 128,
+      "owner": 127,
       "premium": 9,
       "pushkontak": 7,
       "quotes": 64,
@@ -16494,29 +16494,6 @@
       ],
       "aliases": [
         "sambutowner"
-      ],
-      "pureJs": true,
-      "nativeDeps": [],
-      "hasBootHook": false,
-      "hasGlobalSideEffect": false,
-      "crossPluginImports": [],
-      "isDisabledInSource": false,
-      "isDuplicateCommand": false,
-      "duplicateCommands": [],
-      "isDuplicateAlias": false,
-      "duplicateAliases": [],
-      "lazyLoadCandidate": true,
-      "tier": "safe_pure_js"
-    },
-    {
-      "file": "plugins/owner/autostory.js",
-      "category": "owner",
-      "names": [
-        "autostory"
-      ],
-      "aliases": [
-        "storyconfig",
-        "autoreadstory"
       ],
       "pureJs": true,
       "nativeDeps": [],
