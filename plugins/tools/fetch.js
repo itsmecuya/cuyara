@@ -7,8 +7,10 @@
 ————–· 「 YT : @ITSME-CUYA 」·–————
  */
 import { ElysiaRuntime } from '../../src/lib/system/bridge.js'
-import dns from 'dns/promises'
-import net from 'net'
+import { Agent } from 'undici'
+import { lookup as dnsLookup } from 'node:dns/promises'
+import { isIP } from 'node:net'
+import { createPinnedLookup, isPublicAddress } from '../../src/lib/system/safe-remote-audio.js'
 
 const pluginConfig = {
     name: "get",
@@ -30,61 +32,84 @@ const pluginConfig = {
   const MAX_TEXT = 3500
   const MAX_REDIRECT = 5
 
-  function privateV4(ip) {
-      const [a, b] = ip.split('.').map(Number)
-      return a === 0 || a === 10 || a === 127 ||
-          (a === 100 && b >= 64 && b <= 127) ||
-          (a === 169 && b === 254) ||
-          (a === 172 && b >= 16 && b <= 31) ||
-          (a === 192 && b === 168) ||
-          a >= 224
-  }
-
-  function privateIp(ip) {
-      if (net.isIPv4(ip)) return privateV4(ip)
-      const v = ip.toLowerCase()
-      if (v === '::1' || v === '::') return true
-      if (v.startsWith('::ffff:')) return net.isIPv4(v.slice(7)) ? privateV4(v.slice(7)) : true
-      return /^f[cd]/.test(v) || /^fe[89ab]/.test(v)
-  }
-
-  async function assertPublic(url) {
-      if (!/^https?:$/.test(url.protocol)) throw new Error('Hanya URL http / https yang didukung.')
-      const host = url.hostname.replace(/^\[|\]$/g, '')
-      const ips = net.isIP(host) ? [host] : (await dns.lookup(host, { all: true })).map(r => r.address)
-      if (!ips.length || ips.some(privateIp)) throw new Error('Alamat itu tidak diizinkan (jaringan internal).')
+  async function resolvePublicTarget(url) {
+      if (!/^https?:$/.test(url.protocol) || url.username || url.password) {
+          throw new Error('Hanya URL http / https publik tanpa kredensial yang didukung.')
+      }
+      const rawHost = url.hostname.toLowerCase()
+      const host = rawHost.startsWith('[') && rawHost.endsWith(']') ? rawHost.slice(1, -1) : rawHost
+      if (!host || host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local')) {
+          throw new Error('Alamat itu tidak diizinkan (jaringan internal).')
+      }
+      const family = isIP(host)
+      const addresses = family
+          ? [{ address: host, family }]
+          : await dnsLookup(host, { all: true, verbatim: true })
+      if (!addresses.length || addresses.some(({ address }) => !isPublicAddress(address))) {
+          throw new Error('Alamat itu tidak diizinkan (jaringan internal).')
+      }
+      return { host, addresses }
   }
 
   async function fetchSafe(start) {
       let url = start
       for (let i = 0; i <= MAX_REDIRECT; i++) {
-          await assertPublic(url)
-          const res = await fetch(url, {
-              redirect: 'manual',
-              signal: AbortSignal.timeout(20_000),
-              headers: { 'user-agent': 'Mozilla/5.0 (compatible; BaseBot)', accept: '*/*' }
+          const { host, addresses } = await resolvePublicTarget(url)
+          const dispatcher = new Agent({
+              connect: { lookup: createPinnedLookup(host, addresses) }
           })
+          let res
+          try {
+              res = await fetch(url, {
+                  dispatcher,
+                  redirect: 'manual',
+                  signal: AbortSignal.timeout(20_000),
+                  headers: { 'user-agent': 'Mozilla/5.0 (compatible; BaseBot)', accept: '*/*' }
+              })
+          } catch (error) {
+              await dispatcher.close().catch(() => {})
+              throw error
+          }
           const loc = res.headers.get('location')
           if (res.status >= 300 && res.status < 400 && loc) {
+              await res.body?.cancel().catch(() => {})
+              await dispatcher.close()
               url = new URL(loc, url)
               continue
           }
-          return { res, url }
+          return { res, url, dispatcher }
       }
       throw new Error('Terlalu banyak redirect.')
   }
 
   async function readBody(res) {
       const declared = Number(res.headers.get('content-length') || 0)
-      if (declared > MAX_BYTES) throw new Error('Ukuran file melebihi 20 MB.')
+      if (declared > MAX_BYTES) {
+          await res.body?.cancel().catch(() => {})
+          throw new Error('Ukuran file melebihi 20 MB.')
+      }
+      if (!res.body) throw new Error('Respons URL tidak memiliki isi.')
+      const reader = res.body.getReader()
       const chunks = []
       let size = 0
-      for await (const c of res.body) {
-          size += c.length
-          if (size > MAX_BYTES) throw new Error('Ukuran file melebihi 20 MB.')
-          chunks.push(c)
+      try {
+          while (true) {
+              const { done, value } = await reader.read()
+              if (done) break
+              size += value.byteLength
+              if (size > MAX_BYTES) {
+                  await reader.cancel()
+                  throw new Error('Ukuran file melebihi 20 MB.')
+              }
+              chunks.push(Buffer.from(value))
+          }
+          return Buffer.concat(chunks, size)
+      } catch (error) {
+          await reader.cancel().catch(() => {})
+          throw error
+      } finally {
+          reader.releaseLock()
       }
-      return Buffer.concat(chunks)
   }
 
   function fileNameOf(res, url, fallbackExt) {
@@ -157,20 +182,17 @@ const pluginConfig = {
       let target
       try { target = new URL(input) } catch { return m.reply('URL tidak valid.') }
 
-      let res, url
+      let res, url, dispatcher, buffer
       try {
-          ({ res, url } = await fetchSafe(target))
+          ({ res, url, dispatcher } = await fetchSafe(target))
+          buffer = await readBody(res)
       } catch (e) {
-          return m.reply(`Gagal mengambil URL: ${e?.message || e}`)
+          return m.reply(`Gagal mengambil / membaca URL: ${e?.message || e}`)
+      } finally {
+          await dispatcher?.close().catch(() => {})
       }
 
       const mime = (res.headers.get('content-type') || 'application/octet-stream').split(';')[0].trim().toLowerCase()
-      let buffer
-      try {
-          buffer = await readBody(res)
-      } catch (e) {
-          return m.reply(`Gagal membaca isi URL: ${e?.message || e}`)
-      }
 
       const isText = /^text\/|json|xml|javascript|yaml|csv/.test(mime)
       const ext = /json/.test(mime) ? 'json' : /html/.test(mime) ? 'html' : isText ? 'txt' : (EXT_OF[mime] || 'bin')
