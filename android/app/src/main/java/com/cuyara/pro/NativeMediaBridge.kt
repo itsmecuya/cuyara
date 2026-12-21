@@ -550,9 +550,30 @@ class NativeMediaBridge(context: Context) {
           "image" -> {
             val sourcePath = layer.optString("path")
             require(sourcePath.isNotBlank()) { "Image layer $index tidak memiliki path." }
+            require(w > 0f && h > 0f) { "Image layer $index harus memiliki area positif." }
             val source = resolveAppFile(sourcePath)
-            val decoded = BitmapFactory.decodeFile(source.absolutePath)
-              ?: throw IllegalArgumentException("Image layer $index tidak dapat dibaca.")
+            val boundsOptions = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(source.absolutePath, null, boundsOptions)
+            val sourceWidth = boundsOptions.outWidth
+            val sourceHeight = boundsOptions.outHeight
+            require(sourceWidth in 1..32768 && sourceHeight in 1..32768) {
+              "Dimensi sumber image layer $index tidak valid."
+            }
+            require(sourceWidth.toLong() * sourceHeight.toLong() <= 268_435_456L) {
+              "Image layer $index melampaui batas 268 megapiksel."
+            }
+            val targetMax = (maxOf(w, h).toInt().coerceAtLeast(1) * 2).coerceAtMost(8192)
+            var sampleSize = 1
+            while (sourceWidth / sampleSize > targetMax || sourceHeight / sampleSize > targetMax) {
+              sampleSize *= 2
+            }
+            val decoded = BitmapFactory.decodeFile(
+              source.absolutePath,
+              BitmapFactory.Options().apply {
+                inSampleSize = sampleSize
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+              },
+            ) ?: throw IllegalArgumentException("Image layer $index tidak dapat dibaca.")
             try {
               val fit = layer.optString("fit", "cover").lowercase()
               val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
