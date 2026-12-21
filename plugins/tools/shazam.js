@@ -415,9 +415,13 @@ const pluginConfig = {
       }
 
       try {
-        if (!response.ok) throw new Error(`download HTTP ${response.status}`);
+        if (!response.ok) {
+          await response.body?.cancel().catch(() => {});
+          throw new Error(`download HTTP ${response.status}`);
+        }
         const declared = Number(response.headers.get('content-length') || 0);
         if (Number.isFinite(declared) && declared > MAX_REMOTE_AUDIO_BYTES) {
+          await response.body?.cancel().catch(() => {});
           throw new Error('Ukuran audio dari URL melebihi batas 25 MB');
         }
         if (!response.body) throw new Error('Server tidak mengirim data audio');
