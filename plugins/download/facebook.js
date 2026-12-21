@@ -6,7 +6,6 @@
 ✧ channel: https://whatsapp.com/channel/0029Vb9lh6PC6Zvq7Mq3H40d
 ————–· 「 YT : @ITSME-CUYA 」·–————
  */
-import { ElysiaRuntime } from '../../src/lib/system/bridge.js'
 import axios from 'axios'
 import { Agent } from 'undici'
 import { randomUUID } from 'node:crypto'
@@ -155,19 +154,26 @@ const pluginConfig = {
   }
 
   async function handler(m, { conn, text }) {
-    if (!text) return m.reply("Masukkan link Facebook terlebih dahulu, contoh:\n.fb https://facebook.com/...");
+    if (!text) return m.reply("Masukkan link Facebook terlebih dahulu, contoh:\\n.fb https://facebook.com/...");
 
+    let tempFile = ''
     try {
-      const results = await fbDownloader(text);
-      if (!results.length) return m.reply("❌ Tidak ada video ditemukan.");
+      const facebookUrl = validateFacebookUrl(text.trim())
+      const results = await fbDownloader(facebookUrl)
+      if (!results.length) return m.reply("❌ Tidak ada video ditemukan.")
 
-      const videoUrl = results[0].url;
-
-      const { data: buffer } = await axios.get(videoUrl, { responseType: 'arraybuffer' });
-
-      await conn.sendMessage(m.chat, { video: buffer, caption: `📥 Download dari Facebook\nKualitas: ${results[0].quality}` }, { quoted: m });
-    } catch (e) {
-      m.reply("❌ Gagal mengunduh video: " + e.message);
+      const videoUrl = new URL(results[0].url, 'https://fbdownloader.to/').toString()
+      const downloaded = await downloadVideoToTemp(videoUrl)
+      tempFile = downloaded.filePath
+      await conn.sendMessage(m.chat, {
+        video: { url: tempFile },
+        mimetype: 'video/mp4',
+        caption: `📥 Download dari Facebook\\nKualitas: ${results[0].quality}\\nUkuran: ${(downloaded.size / 1024 / 1024).toFixed(2)} MB`
+      }, { quoted: m })
+    } catch (error) {
+      await m.reply("❌ Gagal mengunduh video: " + (error?.message || error))
+    } finally {
+      if (tempFile) await fs.promises.unlink(tempFile).catch(() => {})
     }
   };
 
