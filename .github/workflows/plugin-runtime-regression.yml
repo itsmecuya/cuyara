@@ -2,7 +2,7 @@ name: CUYARA Pro — Full Plugin Runtime Regression
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, fix/pdf-bridge-test-syntax-ci]
     paths:
       - "bot-runtime.js"
       - "server.js"
@@ -11,6 +11,8 @@ on:
       - "tests/**"
       - "package.json"
       - "package-lock.json"
+      - "plugins/sticker/**"
+      - "src/lib/system/elysia-engine.js"
   push:
     branches: [main]
     paths:
