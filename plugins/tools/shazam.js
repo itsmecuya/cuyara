@@ -13,6 +13,8 @@ import { constants } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { Agent } from 'undici';
+import { createPinnedLookup, resolvePublicHttpsTarget } from '../../src/lib/system/safe-remote-audio.js';
 
 const pluginConfig = {
     name: "shazam",
@@ -375,6 +377,80 @@ const pluginConfig = {
     return res.json();
   }
 
+  const MAX_REMOTE_AUDIO_BYTES = 25 * 1024 * 1024;
+  const MAX_REDIRECTS = 3;
+
+  async function downloadRemoteAudio(rawUrl, destination) {
+    let target = await resolvePublicHttpsTarget(rawUrl);
+    for (let redirect = 0; redirect <= MAX_REDIRECTS; redirect++) {
+      // Pin the socket lookup to the exact public DNS answers validated above.
+      // Each redirect gets a fresh validation and a fresh pinned dispatcher.
+      const dispatcher = new Agent({
+        connect: {
+          lookup: createPinnedLookup(target.hostname, target.addresses),
+        },
+      });
+      let response;
+      try {
+        response = await fetch(target.url, {
+          headers: { 'User-Agent': 'Mozilla/5.0', Accept: 'audio/*,video/*,application/octet-stream;q=0.8' },
+          redirect: 'manual',
+          signal: AbortSignal.timeout(15000),
+          dispatcher,
+        });
+      } catch (error) {
+        await dispatcher.close().catch(() => {});
+        throw error;
+      }
+
+      if ([301, 302, 303, 307, 308].includes(response.status)) {
+        const location = response.headers.get('location');
+        await response.body?.cancel().catch(() => {});
+        await dispatcher.close();
+        if (!location || redirect === MAX_REDIRECTS) {
+          throw new Error('Redirect URL audio terlalu banyak atau tidak valid');
+        }
+        target = await resolvePublicHttpsTarget(new URL(location, target.url).href);
+        continue;
+      }
+
+      try {
+        if (!response.ok) {
+          await response.body?.cancel().catch(() => {});
+          throw new Error(`download HTTP ${response.status}`);
+        }
+        const declared = Number(response.headers.get('content-length') || 0);
+        if (Number.isFinite(declared) && declared > MAX_REMOTE_AUDIO_BYTES) {
+          await response.body?.cancel().catch(() => {});
+          throw new Error('Ukuran audio dari URL melebihi batas 25 MB');
+        }
+        if (!response.body) throw new Error('Server tidak mengirim data audio');
+        const reader = response.body.getReader();
+        const chunks = [];
+        let total = 0;
+        try {
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            total += value.byteLength;
+            if (total > MAX_REMOTE_AUDIO_BYTES) {
+              await reader.cancel();
+              throw new Error('Ukuran audio dari URL melebihi batas 25 MB');
+            }
+            chunks.push(Buffer.from(value));
+          }
+        } finally {
+          reader.releaseLock();
+        }
+        await writeFile(destination, Buffer.concat(chunks, total), { flag: 'wx' });
+        return;
+      } finally {
+        await dispatcher.close();
+      }
+    }
+    throw new Error('Tidak dapat mengunduh URL audio');
+  }
+
   async function recognize(input, opts = {}) {
     const {
       offset = 0,
@@ -391,13 +467,8 @@ const pluginConfig = {
 
     try {
       if (isUrl) {
-        const res = await fetch(input, {
-          headers: { 'User-Agent': 'Mozilla/5.0' },
-          redirect: 'follow',
-        });
-        if (!res.ok) throw new Error(`download HTTP ${res.status}`);
-        tmp = join(tmpdir(), `shazam-${Date.now()}.bin`);
-        await writeFile(tmp, Buffer.from(await res.arrayBuffer()));
+        tmp = join(tmpdir(), `shazam-${randomUUID()}.bin`);
+        await downloadRemoteAudio(input, tmp);
         path = tmp;
       } else {
         await access(input, constants.R_OK);
