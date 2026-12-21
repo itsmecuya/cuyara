@@ -62,7 +62,7 @@ test("Maker plugins do not eagerly import native canvas", async () => {
     const source = await readFile(new URL(entry.name, makerDirectory), "utf8");
     assert.doesNotMatch(
       source,
-      /^\\s*import\\s+(?:\\{[^}]+\\}|\\*\\s+as\\s+\\w+)\\s+from\\s+['"]@napi-rs\\/canvas['"]\\s*;?\\s*$/m,
+      /^\s*import\s+(?:\{[^}]+\}|\*\s+as\s+\w+)\s+from\s+['"]@napi-rs\/canvas['"]\s*;?\s*$/m,
       `${entry.name} must use the shared lazy Canvas loader instead of a static native import`,
     );
   }
