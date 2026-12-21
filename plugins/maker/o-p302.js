@@ -7,7 +7,8 @@
 ————–· 「 YT : @ITSME-CUYA 」·–————
  */
 import { ElysiaRuntime } from '../../src/lib/system/bridge.js'
-import { createCanvas } from "@napi-rs/canvas";
+import { getCanvas } from '../../src/lib/system/canvas-loader.js';
+let createCanvas;
 
 const te = ElysiaRuntime.te;
 
@@ -28,6 +29,7 @@ const te = ElysiaRuntime.te;
   };
 
   async function handler(m, { sock }) {
+  ({ createCanvas } = await getCanvas());
     let text = m.text?.trim();
 
     if (!text) {
