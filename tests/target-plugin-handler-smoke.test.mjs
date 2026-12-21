@@ -57,6 +57,7 @@ test("347 target plugin handlers execute an isolated no-argument smoke invocatio
   await Promise.all(Array.from({ length: 8 }, () => worker()));
   const failures = results.filter((r) => r.status !== 0 || r.ok !== true);
   const responseCount = results.filter((r) => (r.responses || 0) > 0).length;
-  console.log("TARGET_HANDLER_SMOKE " + JSON.stringify({ total: results.length, invoked: results.length - failures.length, failures: failures.length, withObservableResponse: responseCount, noObservableResponse: results.length - responseCount, samples: failures.slice(0, 30) }));
+  const noResponseFiles = results.filter((r) => !(r.responses > 0)).map((r) => r.file);
+  console.log("TARGET_HANDLER_SMOKE " + JSON.stringify({ total: results.length, invoked: results.length - failures.length, failures: failures.length, withObservableResponse: responseCount, noObservableResponse: results.length - responseCount, noResponseFiles, samples: failures.slice(0, 30) }));
   assert.deepEqual(failures, [], "Target plugin handler smoke invocation failures");
 });
