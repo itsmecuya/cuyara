@@ -22,7 +22,7 @@ import _eAxios from 'axios'
 import _eChildProcess, { exec as _eExec, spawn as _eSpawn } from 'child_process'
 import { promisify as _ePromisify } from 'util'
 import { createRequire as _eCreateRequire } from 'node:module'
-import { getAppDir, getDbBaseDir } from './runtime-env.js'
+import { getAppDir, getDbBaseDir, getRuntimeTempDir } from './runtime-env.js'
 import { processImageWithFfmpeg } from './image-processor.js'
 import _sQs from 'qs'
 import * as _sCheerio from 'cheerio'
@@ -935,7 +935,9 @@ const ElysiaEngine = (() => {
         catch { return { isBusiness: false } }
       },
       createBioResultFile(results) {
-        const tmpPath = path.join(os.tmpdir(), `cekbio_${Date.now()}.txt`)
+        const tempDir = getRuntimeTempDir('tmp')
+        fs.mkdirSync(tempDir, { recursive: true })
+        const tmpPath = path.join(tempDir, `cekbio_${Date.now()}.txt`)
         const text = (results || []).map((r) => `${r.number} | ${r.status || r.bio || '-'}`).join('\n')
         fs.writeFileSync(tmpPath, text, 'utf8')
         return tmpPath
