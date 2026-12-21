@@ -22,6 +22,7 @@ import {
 } from "../src/lib/system/auth-store.js";
 import {
   classifyDisconnect,
+  isSocketOperational,
   readCredsMeta,
   stopAccount,
   logoutAccount,
@@ -262,4 +263,29 @@ test("Isolated runtime: stopAccount preserves creds, logoutAccount quarantines, 
   const snapJson = JSON.stringify(getStatusSnapshot());
   assert.equal(snapJson.includes("noiseKey"), false);
   assert.equal(snapJson.includes("signedIdentityKey"), false);
+});
+
+
+test("stale WhatsApp sockets are rejected before message operations", () => {
+  const liveSocket = { ws: { isOpen: true, readyState: 1 } };
+  const account = { sock: liveSocket, status: "connected", manualStop: false };
+  assert.equal(isSocketOperational(liveSocket, account), true);
+
+  account.status = "reconnecting";
+  assert.equal(isSocketOperational(liveSocket, account), false);
+  account.status = "connected";
+
+  liveSocket.ws.isOpen = false;
+  assert.equal(isSocketOperational(liveSocket, account), false);
+  liveSocket.ws.isOpen = true;
+
+  liveSocket.ws.readyState = 3;
+  assert.equal(isSocketOperational(liveSocket, account), false);
+  liveSocket.ws.readyState = 1;
+
+  account.sock = { ws: { isOpen: true, readyState: 1 } };
+  assert.equal(isSocketOperational(liveSocket, account), false);
+  account.sock = liveSocket;
+  account.manualStop = true;
+  assert.equal(isSocketOperational(liveSocket, account), false);
 });
