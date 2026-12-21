@@ -67,7 +67,7 @@ async function requestMediaFire(url, options = {}) {
         validateStatus: status => status >= 200 && status < 400
       })
     } catch (error) {
-      if (error.response?.status) throw new Error(\`MediaFire HTTP \${error.response.status}\`)
+      if (error.response?.status) throw new Error(`MediaFire HTTP ${error.response.status}`)
       throw error
     }
     if (![301, 302, 303, 307, 308].includes(response.status)) return response
@@ -126,7 +126,7 @@ async function downloadMediaFireFile(url) {
     throw new Error('File MediaFire melebihi batas 100 MB.')
   }
 
-  const tmpPath = path.join(tmpdir(), \`cuyara-mediafire-\${randomUUID()}.tmp\`)
+  const tmpPath = path.join(tmpdir(), `cuyara-mediafire-${randomUUID()}.tmp`)
   let received = 0
   const limiter = new Transform({
     transform(chunk, encoding, callback) {
@@ -145,7 +145,7 @@ async function downloadMediaFireFile(url) {
 }
 
 async function handler(m, { conn, text, usedPrefix, command }) {
-  if (!text) throw \`Contoh:\\n\${usedPrefix + command} https://www.mediafire.com/file/xxxxx\`
+  if (!text) throw `Contoh:\\n${usedPrefix + command} https://www.mediafire.com/file/xxxxx`
   await m.react('🕒')
 
   let tmpPath
@@ -153,12 +153,12 @@ async function handler(m, { conn, text, usedPrefix, command }) {
     const res = await mediafiredl(text)
     if (!res.download) throw new Error('Link download tidak ditemukan.')
     const sizeMB = sizeToMB(res.filesize)
-    if (sizeMB > 100) throw new Error(\`File terlalu besar (\${res.filesize}). Batas maksimal: 100 MB.\`)
+    if (sizeMB > 100) throw new Error(`File terlalu besar (${res.filesize}). Batas maksimal: 100 MB.`)
 
     const downloadUrl = assertMediaFireUrl(res.download).toString()
     const ext = path.extname(new URL(downloadUrl).pathname).slice(1).replace(/[^a-zA-Z0-9]/g, '').slice(0, 12) || 'bin'
     const safeBase = path.basename(res.filename || 'file').replace(/[<>:"\/\\|?*\x00-\x1F]/g, '_').slice(0, 150) || 'file'
-    const fileName = safeBase.includes('.') ? safeBase : \`\${safeBase}.\${ext}\`
+    const fileName = safeBase.includes('.') ? safeBase : `${safeBase}.${ext}`
 
     const downloaded = await downloadMediaFireFile(downloadUrl)
     tmpPath = downloaded.tmpPath
@@ -166,7 +166,7 @@ async function handler(m, { conn, text, usedPrefix, command }) {
       document: { url: tmpPath },
       mimetype: 'application/octet-stream',
       fileName,
-      caption: \`📦 MediaFire Downloader\\n📝 Nama: \${res.filename}\\n📁 Tipe: \${res.filetype}\\n📏 Ukuran: \${res.filesize}\\n📅 Upload: \${res.uploaded}\`
+      caption: `📦 MediaFire Downloader\\n📝 Nama: ${res.filename}\\n📁 Tipe: ${res.filetype}\\n📏 Ukuran: ${res.filesize}\\n📅 Upload: ${res.uploaded}`
     }, { quoted: m })
   } catch (error) {
     await m.reply(typeof error === 'string' ? error : (error.message || '❌ Gagal mengambil file MediaFire.'))
