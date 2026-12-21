@@ -6,6 +6,8 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
+import { Agent } from 'undici'
+import { resolvePublicHttpsTarget, createPinnedLookup } from '../../src/lib/system/safe-remote-audio.js'
 import { Readable, Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { getRuntimeTempDir } from '../../src/lib/system/runtime-env.js'
@@ -62,6 +64,18 @@ function parseGitHubInput(args) {
   return { username, repo, branch: branch || 'main' };
 }
 
+async function fetchPinned(rawUrl, options = {}) {
+  const { hostname, addresses } = await resolvePublicHttpsTarget(rawUrl);
+  const dispatcher = new Agent({ connect: { lookup: createPinnedLookup(hostname, addresses) } });
+  try {
+    const response = await fetch(rawUrl, { ...options, dispatcher });
+    return { response, dispatcher };
+  } catch (error) {
+    await dispatcher.close().catch(() => {});
+    throw error;
+  }
+}
+
 async function fetchArchive(url, signal) {
   let current = new URL(url);
   for (let redirects = 0; redirects <= MAX_REDIRECTS; redirects++) {
@@ -69,21 +83,28 @@ async function fetchArchive(url, signal) {
         current.username || current.password) {
       throw new Error('Tujuan unduhan GitHub tidak diizinkan.');
     }
-    const response = await fetch(current, { method: 'GET', redirect: 'manual', signal, headers: { 'user-agent': 'CUYARA-Pro' } });
+    const { response, dispatcher } = await fetchPinned(current.toString(), {
+      method: 'GET', redirect: 'manual', signal, headers: { 'user-agent': 'CUYARA-Pro' },
+    });
     if ([301, 302, 303, 307, 308].includes(response.status)) {
       const location = response.headers.get('location');
       await response.body?.cancel().catch(() => {});
+      await dispatcher.close().catch(() => {});
       if (!location || redirects === MAX_REDIRECTS) throw new Error('Redirect arsip GitHub melebihi batas.');
       current = new URL(location, current);
       continue;
     }
-    if (!response.ok || !response.body) throw new Error('Arsip repository tidak dapat diunduh (HTTP ' + response.status + ').');
+    if (!response.ok || !response.body) {
+      await dispatcher.close().catch(() => {});
+      throw new Error('Arsip repository tidak dapat diunduh (HTTP ' + response.status + ').');
+    }
     const length = Number(response.headers.get('content-length') || 0);
     if (Number.isFinite(length) && length > MAX_ARCHIVE_BYTES) {
       await response.body.cancel().catch(() => {});
+      await dispatcher.close().catch(() => {});
       throw new Error('Arsip repository melebihi batas 100 MB.');
     }
-    return response;
+    return { response, dispatcher };
   }
   throw new Error('Redirect arsip GitHub tidak valid.');
 }
@@ -107,11 +128,21 @@ async function handler(m, { sock }) {
     let repoInfo;
     let repoData;
     try {
-      repoInfo = await fetch(`https://api.github.com/repos/${encodeURIComponent(username)}/${encodeURIComponent(repo)}`, {
+      const apiTarget = `https://api.github.com/repos/${encodeURIComponent(username)}/${encodeURIComponent(repo)}`;
+      const pinnedApi = await fetchPinned(apiTarget, {
         signal: apiController.signal,
         headers: { accept: 'application/vnd.github+json', 'user-agent': 'CUYARA-Pro' },
       });
-      if (repoInfo.ok) repoData = await repoInfo.json();
+      repoInfo = pinnedApi.response;
+      try {
+        if (repoInfo.ok) {
+          const body = await repoInfo.text();
+          if (Buffer.byteLength(body) > 2 * 1024 * 1024) throw new Error('Metadata GitHub melebihi batas 2 MB.');
+          repoData = JSON.parse(body);
+        }
+      } finally {
+        await pinnedApi.dispatcher.close().catch(() => {});
+      }
     } finally {
       clearTimeout(apiTimeout);
     }
@@ -124,7 +155,7 @@ async function handler(m, { sock }) {
     const archiveUrl = `https://codeload.github.com/${encodeURIComponent(username)}/${encodeURIComponent(repo)}/zip/refs/heads/${branchPath}`;
 
     timeout = setTimeout(() => controller.abort(), DOWNLOAD_TIMEOUT_MS);
-    const response = await fetchArchive(archiveUrl, controller.signal);
+    const { response, dispatcher } = await fetchArchive(archiveUrl, controller.signal);
     const tmpDir = getRuntimeTempDir('tmp');
     await fs.promises.mkdir(tmpDir, { recursive: true });
     tmpFile = path.join(tmpDir, `githubdl_${randomUUID()}.zip`);
@@ -136,7 +167,11 @@ async function handler(m, { sock }) {
         callback(null, chunk);
       },
     });
-    await pipeline(Readable.fromWeb(response.body), limiter, fs.createWriteStream(tmpFile, { flags: 'wx' }), { signal: controller.signal });
+    try {
+      await pipeline(Readable.fromWeb(response.body), limiter, fs.createWriteStream(tmpFile, { flags: 'wx' }), { signal: controller.signal });
+    } finally {
+      await dispatcher.close().catch(() => {});
+    }
     if (!received) throw new Error('Arsip repository kosong.');
 
     const safeRepo = repo.replace(/[^A-Za-z0-9_.-]/g, '_').slice(0, 80);
