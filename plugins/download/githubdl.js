@@ -6,13 +6,10 @@
 import { ElysiaRuntime } from '../../src/lib/system/bridge.js'
 import fs from 'node:fs'
 import path from 'node:path'
-import os from 'node:os'
 import { randomUUID } from 'node:crypto'
 import { Readable, Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { getRuntimeTempDir } from '../../src/lib/system/runtime-env.js'
-
-const te = ElysiaRuntime.te;
 
 const pluginConfig = {
       name: 'githubdl',
@@ -96,7 +93,7 @@ async function handler(m, { sock }) {
   const args = m.args || [];
   if (!args[0]) {
     return m.reply(
-      `⚠️ *CARA PAKAI*\\n\\n> \`\${m.prefix}githubdl <user> <repo> <branch>\`\\n\\n> Contoh: \`\${m.prefix}githubdl niceplugin NiceBot main\``
+      `⚠️ *CARA PAKAI*\\n\\n> \`${m.prefix}githubdl <user> <repo> <branch>\`\\n\\n> Contoh: \`${m.prefix}githubdl niceplugin NiceBot main\``
     );
   }
 
@@ -110,7 +107,7 @@ async function handler(m, { sock }) {
     const apiTimeout = setTimeout(() => apiController.abort(), REQUEST_TIMEOUT_MS);
     let repoInfo;
     try {
-      repoInfo = await fetch(`https://api.github.com/repos/\${encodeURIComponent(username)}/\${encodeURIComponent(repo)}`, {
+      repoInfo = await fetch(`https://api.github.com/repos/${encodeURIComponent(username)}/${encodeURIComponent(repo)}`, {
         signal: apiController.signal,
         headers: { accept: 'application/vnd.github+json', 'user-agent': 'CUYARA-Pro' },
       });
@@ -119,18 +116,18 @@ async function handler(m, { sock }) {
     }
     if (!repoInfo.ok) {
       await m.react('❌');
-      return m.reply(`❌ Repository \`\${username}/\${repo}\` tidak ditemukan atau tidak publik.`);
+      return m.reply(`❌ Repository \`${username}/${repo}\` tidak ditemukan atau tidak publik.`);
     }
     const repoData = await repoInfo.json();
     const selectedBranch = branch || repoData.default_branch || 'main';
     const branchPath = selectedBranch.split('/').map(encodeURIComponent).join('/');
-    const archiveUrl = `https://codeload.github.com/\${encodeURIComponent(username)}/\${encodeURIComponent(repo)}/zip/refs/heads/\${branchPath}`;
+    const archiveUrl = `https://codeload.github.com/${encodeURIComponent(username)}/${encodeURIComponent(repo)}/zip/refs/heads/${branchPath}`;
 
     timeout = setTimeout(() => controller.abort(), DOWNLOAD_TIMEOUT_MS);
     const response = await fetchArchive(archiveUrl, controller.signal);
     const tmpDir = getRuntimeTempDir('tmp');
     await fs.promises.mkdir(tmpDir, { recursive: true });
-    tmpFile = path.join(tmpDir, `githubdl_\${randomUUID()}.zip`);
+    tmpFile = path.join(tmpDir, `githubdl_${randomUUID()}.zip`);
     let received = 0;
     const limiter = new Transform({
       transform(chunk, encoding, callback) {
@@ -147,8 +144,8 @@ async function handler(m, { sock }) {
     await sock.sendMessage(m.chat, {
       document: { url: tmpFile },
       mimetype: 'application/zip',
-      fileName: `\${safeRepo}-\${safeBranch}.zip`,
-      caption: `📦 *GITHUB REPOSITORY*\\n\\n• Repository: *\${username}/\${repo}*\\n• Branch: *\${selectedBranch}*\\n• Size: *\${(received / 1024 / 1024).toFixed(2)} MB*`,
+      fileName: `${safeRepo}-${safeBranch}.zip`,
+      caption: `📦 *GITHUB REPOSITORY*\\n\\n• Repository: *${username}/${repo}*\\n• Branch: *${selectedBranch}*\\n• Size: *${(received / 1024 / 1024).toFixed(2)} MB*`,
       contextInfo: { forwardingScore: 99, isForwarded: true },
     }, { quoted: m });
     await m.react('✅');
