@@ -38,9 +38,7 @@ const te = ElysiaRuntime.te;
   }
 
   async function handler(m, { sock }) {
-  ({ createCanvas, loadImage, GlobalFonts } = await getCanvas());
-    await loadFont();
-    const input = m.text?.trim();
+  const input = m.text?.trim();
     if (!input) {
       return m.reply(`⚠️ Harap masukkan teksnya!\nContoh: \`${m.prefix}${m.command} Fauzan|2\``);
     }
@@ -50,6 +48,8 @@ const te = ElysiaRuntime.te;
       return m.reply(`⚠️ Harap masukkan teksnya!`);
     }
 
+    ({ createCanvas, loadImage, GlobalFonts } = await getCanvas());
+    await loadFont();
     await m.react("🕕");
 
     try {
