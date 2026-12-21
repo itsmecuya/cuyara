@@ -20,8 +20,8 @@ test("docs/plugin-manifest.json is complete, consistent, and preserves disabled/
   assert.equal(manifest.guards.disabledPluginsPreserved, true);
 
   const s = manifest.summary;
-  assert.equal(s.totalFiles, 1275);
-  assert.equal(manifest.plugins.length, 1275);
+  assert.equal(s.totalFiles, 1274, "Autostory is intentionally excluded; IG Story plugins remain separate");
+  assert.equal(manifest.plugins.length, 1274);
   assert.equal(s.pureJs + s.anyNativeDep, s.totalFiles);
 
   const tierSum =
