@@ -157,7 +157,7 @@ async function handler(m, { conn, text, usedPrefix, command }) {
 
     const downloadUrl = assertMediaFireUrl(res.download).toString()
     const ext = path.extname(new URL(downloadUrl).pathname).slice(1).replace(/[^a-zA-Z0-9]/g, '').slice(0, 12) || 'bin'
-    const safeBase = path.basename(res.filename || 'file').replace(/[<>:"/\\|?*\x00-\x1F]/g, '_').slice(0, 150) || 'file'
+    const safeBase = path.basename(res.filename || 'file').replace(/[<>:"\\/\\\\|?*\x00-\x1F]/g, '_').slice(0, 150) || 'file'
     const fileName = safeBase.includes('.') ? safeBase : \`\${safeBase}.\${ext}\`
 
     const downloaded = await downloadMediaFireFile(downloadUrl)
