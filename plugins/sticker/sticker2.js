@@ -387,7 +387,7 @@ async function convertVideoToSquareWebp(inPath, outPath, cutDuration = MAX_DURAT
       "-i", inPath,
       "-t", String(cutDuration),
       "-vf", `setpts=PTS-STARTPTS,fps=${fps},${scaleChain},setsar=1,format=yuv420p`,
-      "-vsync", "1",
+      "-fps_mode", "cfr",
       "-c:v", "libwebp",
       "-lossless", "0",
       "-compression_level", "3",
