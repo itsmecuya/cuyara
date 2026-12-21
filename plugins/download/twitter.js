@@ -114,7 +114,7 @@ async function handler(m, { conn, text, usedPrefix, command }) {
     const json = JSON.parse(await readBoundedText(response))
     const html = json?.data
     if (typeof html !== 'string' || !html) throw new Error('Data video tidak ditemukan.')
-    const title = html.match(/<h3>(.*?)<\/h3>/)?.[1]?.replace(/<[^>]*>/g, '').trim() || 'Twitter Video'
+    const title = (html.match(/<h3>(.*?)<\/h3>/)?.[1] || 'Twitter Video').replace(/[<>]/g, '').trim() || 'Twitter Video'
     const duration = html.match(/<p>(\d+:\d+)<\/p>/)?.[1] || '-'
     const mp4 = [...html.matchAll(/href="(https:\/\/dl\.snapcdn\.app\/get\?token=[^"]+)".*?MP4\s*\(([^)]+)\)/g)]
       .map(match => ({ url: match[1], quality: match[2] }))
