@@ -174,7 +174,7 @@ const { downloadMediaMessage } = (await import('@rexxhayanasi/elaina-baileys'))
               const rendered = [firstPage];
               for (let pageIndex = 1; pageIndex < totalPages; pageIndex++) {
                   const renderedPage = await renderNativePdfPage({
-                      sourcePath: tempPdfPath,
+                      pdfBytes: pdfBuffer,
                       pageIndex,
                       maxWidth: 1440,
                       maxHeight: 1800,
