@@ -7,7 +7,8 @@
 ————–· 「 YT : @ITSME-CUYA 」·–————
  */
 import { ElysiaRuntime } from '../../src/lib/system/bridge.js'
-import { createCanvas, loadImage } from '@napi-rs/canvas';
+import { getCanvas } from '../../src/lib/system/canvas-loader.js';
+let createCanvas, loadImage;
 import axios from 'axios';
 
 const config = ElysiaRuntime.config;
@@ -63,6 +64,7 @@ const config = ElysiaRuntime.config;
   }
 
   async function handler(m, { sock }) {
+  ({ createCanvas, loadImage } = await getCanvas());
       const text = m.args.join(' ') || m.text?.trim() || ''
       if (!text) return m.reply(`*Cara pakai:*\n${m.prefix}fakekarcis <nama> | <film> | <jam>\nContoh: .fakekarcis CUYARA Assistant | DITF | 21:00`)
 
