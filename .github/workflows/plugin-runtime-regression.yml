@@ -2,7 +2,7 @@ name: CUYARA Pro — Full Plugin Runtime Regression
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, fix/pdf-bridge-test-syntax-ci, fix/android-media-ffmpeg9-sticker-alpha]
     paths:
       - "bot-runtime.js"
       - "server.js"
@@ -11,6 +11,8 @@ on:
       - "tests/**"
       - "package.json"
       - "package-lock.json"
+      - "plugins/sticker/**"
+      - "src/lib/system/elysia-engine.js"
   push:
     branches: [main]
     paths:
@@ -32,7 +34,7 @@ jobs:
   plugin-runtime:
     name: Plugin discovery, availability & command routing
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -70,3 +72,6 @@ jobs:
           tests/interactive-response.test.mjs
           tests/session-persistence.test.mjs
           tests/cuyara-final-validation.test.mjs
+          tests/full-plugin-inventory-audit.test.mjs
+          tests/target-plugin-isolated-import.test.mjs
+          tests/target-plugin-handler-smoke.test.mjs
