@@ -7,7 +7,15 @@
 ————–· 「 YT : @ITSME-CUYA 」·–————
  */
 import { ElysiaRuntime } from '../../src/lib/system/bridge.js'
-import { createCanvas, loadImage } from "@napi-rs/canvas";
+import { tryGetCanvas } from '../../src/lib/system/canvas-loader.js'
+let createCanvas = null
+let loadImage = null
+async function ensureCanvas() {
+  if (createCanvas) return
+  const canvasModule = await tryGetCanvas()
+  if (!canvasModule) throw new Error('Canvas native dependency tidak tersedia pada perangkat ini.')
+  createCanvas = canvasModule.createCanvas; loadImage = canvasModule.loadImage
+}
 import { downloadMediaMessage, getContentType } from '@rexxhayanasi/elaina-baileys';
 import axios from "axios";
 
@@ -51,6 +59,7 @@ const te = ElysiaRuntime.te;
   }
 
   async function handler(m, { sock }) {
+  await ensureCanvas()
     const text = m.text?.trim();
     if (!text) {
       return m.reply(`⚠️ Harap masukkan teksnya!\nContoh: \`${m.prefix}${m.command} Halo\``);

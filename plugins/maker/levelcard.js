@@ -7,7 +7,15 @@
 ————–· 「 YT : @ITSME-CUYA 」·–————
  */
 import { ElysiaRuntime } from '../../src/lib/system/bridge.js'
-import { createCanvas, loadImage } from '@napi-rs/canvas'
+import { tryGetCanvas } from '../../src/lib/system/canvas-loader.js'
+let createCanvas = null
+let loadImage = null
+async function ensureCanvas() {
+  if (createCanvas) return
+  const canvasModule = await tryGetCanvas()
+  if (!canvasModule) throw new Error('Canvas native dependency tidak tersedia pada perangkat ini.')
+  createCanvas = canvasModule.createCanvas; loadImage = canvasModule.loadImage
+}
 
 const rpgStore = ElysiaRuntime.rpgStore;
 const xpRange = ElysiaRuntime.xpRange;
@@ -216,6 +224,7 @@ const pluginConfig = {
   }
 
   async function handler(m, { conn }) {
+  await ensureCanvas()
       const who = m.mentionedJid?.[0] || m.quoted?.sender || m.sender
       const users = rpgStore().users
       const user = users[who]

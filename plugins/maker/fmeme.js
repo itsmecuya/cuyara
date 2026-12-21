@@ -9,7 +9,16 @@
 import { ElysiaRuntime } from '../../src/lib/system/bridge.js'
 import axios from 'axios'
 import FormData from 'form-data'
-import { createCanvas, loadImage, GlobalFonts } from '@napi-rs/canvas'
+import { tryGetCanvas } from '../../src/lib/system/canvas-loader.js'
+let createCanvas = null
+let loadImage = null
+let GlobalFonts = null
+async function ensureCanvas() {
+  if (createCanvas) return
+  const canvasModule = await tryGetCanvas()
+  if (!canvasModule) throw new Error('Canvas native dependency tidak tersedia pada perangkat ini.')
+  ;({ createCanvas, loadImage, GlobalFonts } = canvasModule)
+}
 import { writeFile, mkdir } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
@@ -39,6 +48,7 @@ import { join } from 'node:path'
   }
 
   async function handler(m, { sock, text, prefix, command }) {
+  await ensureCanvas()
     if (!text) {
       return m.reply(`*Format Salah, Kak!* ✨\n\n> Contoh penggunaan:\n\`${prefix + command} Katanya just friend kok manggil sayang\`\n> Atau pakai custom nama:\n\`${prefix + command} Rin|Katanya just friend kok manggil sayang\``)
     }

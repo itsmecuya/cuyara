@@ -6,7 +6,16 @@
 ✧ channel: https://whatsapp.com/channel/0029Vb9lh6PC6Zvq7Mq3H40d
 ————–· 「 YT : @ITSME-CUYA 」·–————
  */
-import { createCanvas, loadImage, GlobalFonts } from '@napi-rs/canvas'
+let createCanvas = null
+let loadImage = null
+let GlobalFonts = null
+import { tryGetCanvas } from '../../src/lib/system/canvas-loader.js'
+async function ensureCanvas() {
+  if (createCanvas) return
+  const canvasModule = await tryGetCanvas()
+  if (!canvasModule) throw new Error('Canvas native dependency tidak tersedia pada perangkat ini.')
+  createCanvas = canvasModule.createCanvas; loadImage = canvasModule.loadImage; GlobalFonts = canvasModule.GlobalFonts
+}
 import fs from 'fs'
 import path from 'path'
 import te from '../../src/lib/core/error.js'
@@ -84,6 +93,7 @@ const pluginConfig = {
 }
 
 async function handler(m, { sock }) {
+  await ensureCanvas()
     const [nama,nominal] = m.text?.split(',')
     if (!nama || !nominal) {
         return m.reply(`*FAKE BANK*\n\n> Masukkan teks untuk chat\n\n\`Contoh: ${m.prefix}fakebank Zann,10000\``)

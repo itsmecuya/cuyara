@@ -7,7 +7,15 @@
 ————–· 「 YT : @ITSME-CUYA 」·–————
  */
 import { existsSync as _tplExists } from 'node:fs'
-import { createCanvas, loadImage } from '@napi-rs/canvas'
+let createCanvas = null
+let loadImage = null
+import { tryGetCanvas } from '../../src/lib/system/canvas-loader.js'
+async function ensureCanvas() {
+  if (createCanvas) return
+  const canvasModule = await tryGetCanvas()
+  if (!canvasModule) throw new Error('Canvas native dependency tidak tersedia pada perangkat ini.')
+  createCanvas = canvasModule.createCanvas; loadImage = canvasModule.loadImage
+}
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import te from '../../src/lib/core/error.js'
@@ -165,6 +173,7 @@ async function generateLocalCallEdit(name, duration, avatarBuffer) {
 }
 
 async function handler(m, { sock }) {
+  await ensureCanvas()
     const text = String(m.text || '').trim()
 
     if (!text.includes('/')) {

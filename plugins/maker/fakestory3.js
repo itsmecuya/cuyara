@@ -7,8 +7,16 @@
 ————–· 「 YT : @ITSME-CUYA 」·–————
  */
 import { ElysiaRuntime } from '../../src/lib/system/bridge.js'
-import * as _canvas from '@napi-rs/canvas'
-import { createCanvas, loadImage } from '@napi-rs/canvas'
+import { tryGetCanvas } from '../../src/lib/system/canvas-loader.js'
+let _canvas = null
+let createCanvas = null
+let loadImage = null
+async function ensureCanvas() {
+  if (_canvas) return
+  _canvas = await tryGetCanvas()
+  if (!_canvas) throw new Error('Canvas native dependency tidak tersedia pada perangkat ini.')
+  ;({ createCanvas, loadImage } = _canvas)
+}
 
 const te = ElysiaRuntime.te;
 const roundedRectPath = ElysiaRuntime.canvasRoundedRectPath;
@@ -202,6 +210,7 @@ const getAvatarBuffer = ElysiaRuntime.canvasGetAvatarBuffer;
     return await canvas.encode("png");
   }
   async function handler(m, { sock }) {
+  await ensureCanvas()
     const input = m.args.join(" ");
     if (!input || !input.includes("|")) {
       return m.reply(

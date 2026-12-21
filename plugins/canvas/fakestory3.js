@@ -9,7 +9,14 @@
 import { getAssetBuffer } from "../../src/lib/core/asset-manager.js";
 import config from "../../config.js";
 import fs from 'fs'
-import * as _canvas from '@napi-rs/canvas'
+import { tryGetCanvas } from '../../src/lib/system/canvas-loader.js'
+
+let _canvas = null
+async function ensureCanvas() {
+  if (_canvas) return
+  _canvas = await tryGetCanvas()
+  if (!_canvas) throw new Error('Canvas native dependency tidak tersedia pada perangkat ini.')
+}
 
 import axios from "axios";
 import te from "../../src/lib/core/error.js";
@@ -250,6 +257,7 @@ async function getAvatarBuffer(sock, jid) {
   throw new Error("Tidak dapat mengambil foto profil");
 }
 async function handler(m, { sock }) {
+  await ensureCanvas()
   const input = m.args.join(" ");
   if (!input || !input.includes("|")) {
     return m.reply(

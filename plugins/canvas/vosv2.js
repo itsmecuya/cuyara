@@ -1,3 +1,15 @@
+import { tryGetCanvas } from '../../src/lib/system/canvas-loader.js'
+
+let createCanvas = null
+let loadImage = null
+let GlobalFonts = null
+async function ensureCanvas() {
+  if (createCanvas) return
+  const canvasModule = await tryGetCanvas()
+  if (!canvasModule) throw new Error('Canvas native dependency tidak tersedia pada perangkat ini.')
+  createCanvas = canvasModule.createCanvas; loadImage = canvasModule.loadImage; GlobalFonts = canvasModule.GlobalFonts
+  try { GlobalFonts.registerFromPath(EMOJI_FONT, 'Noto Color Emoji') } catch (_) {}
+}
 /**
 ———–·「 Information 」·–———
 ✧ bot name: CUYARA Automation
@@ -6,13 +18,10 @@
 ✧ channel: https://whatsapp.com/channel/0029Vb9lh6PC6Zvq7Mq3H40d
 ————–· 「 YT : @ITSME-CUYA 」·–————
  */
-import { createCanvas, loadImage } from '@napi-rs/canvas';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { GlobalFonts } from '@napi-rs/canvas';
 
 const EMOJI_FONT = join(process.cwd(), 'assets', 'fonts', 'NotoColorEmoji.ttf');
-try { GlobalFonts.registerFromPath(EMOJI_FONT, 'Noto Color Emoji'); } catch (_) {}
 
 // Render emoji as real images (WEmoji/Apple-style) so they do not become □.
 const EMOJI_JSON_URL = 'https://media.githubusercontent.com/media/Ditzzx-vibecoder/entahlah/main/emoji-apple.json';
@@ -261,6 +270,7 @@ async function drawVosv2(quote) {
 }
 
 async function handler(m, { sock, text }) {
+  await ensureCanvas()
   const quote = String(text || '').trim();
   if (!quote) {
     return m.reply(

@@ -8,7 +8,16 @@
  */
 import { ElysiaRuntime } from '../../src/lib/system/bridge.js'
 import axios from 'axios'
-import { createCanvas, loadImage, GlobalFonts } from '@napi-rs/canvas'
+import { tryGetCanvas } from '../../src/lib/system/canvas-loader.js'
+let createCanvas = null
+let loadImage = null
+let GlobalFonts = null
+async function ensureCanvas() {
+  if (createCanvas) return
+  const canvasModule = await tryGetCanvas()
+  if (!canvasModule) throw new Error('Canvas native dependency tidak tersedia pada perangkat ini.')
+  createCanvas = canvasModule.createCanvas; loadImage = canvasModule.loadImage; GlobalFonts = canvasModule.GlobalFonts
+}
 import { writeFile, mkdir } from 'fs/promises'
 import { existsSync, unlinkSync } from 'fs'
 import { join } from 'path'
@@ -229,6 +238,7 @@ const drawAvatar = ElysiaRuntime.canvasDrawAvatar;
   }
 
   async function handler(m, { sock }) {
+  await ensureCanvas()
       try {
           let targetImgBuffer = null;
           try {
