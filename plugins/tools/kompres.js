@@ -29,6 +29,23 @@ const pluginConfig = {
   isEnabled: true,
 };
 
+const MAX_IMAGE_INPUT_BYTES = 20 * 1024 * 1024;
+const MAX_VIDEO_INPUT_BYTES = 50 * 1024 * 1024;
+const MAX_OUTPUT_BYTES = 50 * 1024 * 1024;
+
+function declaredMediaSize(message) {
+  const candidates = [
+    message?.msg?.fileLength, message?.message?.imageMessage?.fileLength,
+    message?.message?.videoMessage?.fileLength, message?.quoted?.msg?.fileLength,
+    message?.quoted?.message?.imageMessage?.fileLength, message?.quoted?.message?.videoMessage?.fileLength,
+  ];
+  for (const value of candidates) {
+    const size = Number(value);
+    if (Number.isFinite(size) && size > 0) return size;
+  }
+  return 0;
+}
+
 function fmtSize(bytes) {
   if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
   return `${(bytes / 1024).toFixed(1)} KB`;
@@ -44,7 +61,8 @@ async function compressImage(buf, targetKb = 0) {
   for (let step = 0; step < qualities.length; step++) {
     const width = Math.max(320, Math.round(maxW * Math.pow(0.88, step)));
     const scale = `scale='min(${width},iw)':-2:flags=lanczos`;
-    out = await processImageWithFfmpeg(buf, ["-vf", scale, "-q:v", String(qualities[step])]);
+    out = await processImageWithFfmpeg(buf, ["-vf", scale, "-q:v", String(qualities[step]), "-fs", String(MAX_OUTPUT_BYTES)]);
+    if (out.length > MAX_OUTPUT_BYTES) throw new Error("Hasil foto melebihi batas 50 MB.");
     if (!targetBytes || out.length <= targetBytes) return out;
   }
   return out;
@@ -66,6 +84,10 @@ async function compressVideo(buf) {
       "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart",
       outFile,
     ], { timeoutMs: 120000 });
+    const outputStat = fs.statSync(outFile);
+    if (!outputStat.isFile() || outputStat.size <= 0 || outputStat.size > MAX_OUTPUT_BYTES) {
+      throw new Error("Hasil video melebihi batas 50 MB atau kosong.");
+    }
     return fs.readFileSync(outFile);
   } finally {
     try { fs.unlinkSync(inFile); } catch {}
@@ -87,6 +109,13 @@ async function handler(m, { sock, args, prefix }) {
     );
   }
 
+  const maxInputBytes = isImg ? MAX_IMAGE_INPUT_BYTES : MAX_VIDEO_INPUT_BYTES;
+  const sourceMessage = (m.isImage || m.isVideo) ? m : m.quoted;
+  const declaredSize = declaredMediaSize(sourceMessage);
+  if (declaredSize > maxInputBytes) {
+    return m.reply(`❌ Media melebihi batas input ${isImg ? "20 MB" : "50 MB"}.`);
+  }
+
   await m.react("⏳").catch(() => {});
   try {
     const rawBuf = (m.isImage || m.isVideo) ? await m.download() : await m.quoted.download();
@@ -95,6 +124,10 @@ async function handler(m, { sock, args, prefix }) {
       return m.reply("❌ Gagal mengunduh media.");
     }
 
+    if (rawBuf.length > maxInputBytes) {
+      await m.react("❌").catch(() => {});
+      return m.reply(`❌ Media melebihi batas input ${isImg ? "20 MB" : "50 MB"}.`);
+    }
     const origSize = rawBuf.length;
 
     if (isImg) {
