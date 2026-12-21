@@ -178,9 +178,17 @@ async function handler(m, { sock, text }) {
             reactionEmojis: REACTION_EMOJIS,
             showPlusBtn: true,
         };
-        const result = generateIQC
-            ? await generateIQC(targetText, timeStr, renderOptions)
-            : await generateNativeIQC(targetText, timeStr, renderOptions);
+        let result;
+        if (generateIQC) {
+            try {
+                result = await generateIQC(targetText, timeStr, renderOptions);
+            } catch (canvasError) {
+                console.warn('[iqc] N-API renderer failed; trying Android Bitmap/Canvas fallback:', canvasError?.message || canvasError);
+                result = await generateNativeIQC(targetText, timeStr, renderOptions);
+            }
+        } else {
+            result = await generateNativeIQC(targetText, timeStr, renderOptions);
+        }
 
         if (!result?.success || !result.image) {
             throw new Error('Generator IQC tidak menghasilkan gambar.');
