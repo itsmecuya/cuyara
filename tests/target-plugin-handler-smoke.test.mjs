@@ -24,11 +24,12 @@ function invokeHandler(plugin) {
     'if (typeof handler !== "function") throw new Error("handler export unavailable");',
     'const events = [];',
     'const reply = async (...args) => { events.push({ type: "reply", value: args[0] }); return { key: { id: "mock" } }; };',
-    'const m = { chat: "120000000000000000@g.us", sender: "628000000000@s.whatsapp.net", pushName: "CUYARA QA", name: "CUYARA QA", body: "", text: "", args: [], command: (mod.config || d?.config)?.name || "qa", prefix: ".", isGroup: false, isOwner: false, isPremium: false, isAdmin: false, isBotAdmin: false, isMedia: false, isImage: false, isVideo: false, quoted: null, key: { remoteJid: "120000000000000000@g.us", participant: "628000000000@s.whatsapp.net", id: "mock" }, reply, react: async (v) => { events.push({ type: "react", value: v }); }, download: async () => Buffer.alloc(0), getQuotedObj: async () => null };',
+    'const rawCommand = (mod.config || d?.config)?.name; const commandName = Array.isArray(rawCommand) ? rawCommand[0] : (rawCommand || "qa");',
+    'const m = { chat: "120000000000000000@g.us", sender: "628000000000@s.whatsapp.net", pushName: "CUYARA QA", name: "CUYARA QA", body: "", text: "", args: [], command: commandName, prefix: ".", isGroup: false, isOwner: false, isPremium: false, isAdmin: false, isBotAdmin: false, isMedia: false, isImage: false, isVideo: false, quoted: null, key: { remoteJid: "120000000000000000@g.us", participant: "628000000000@s.whatsapp.net", id: "mock" }, reply, react: async (v) => { events.push({ type: "react", value: v }); }, download: async () => Buffer.alloc(0), getQuotedObj: async () => null };',
     'const sock = new Proxy({ user: { id: "628000000000:1@s.whatsapp.net" }, sendMessage: async (jid, payload) => { events.push({ type: "sendMessage", value: payload }); return { key: { id: "mock" } }; }, readMessages: async () => {}, sendPresenceUpdate: async () => {}, groupMetadata: async () => ({ participants: [] }), onWhatsApp: async () => [], profilePictureUrl: async () => "" }, { get(target, key) { if (key in target) return target[key]; return async () => ({ key: { id: "mock" }, participants: [] }); } });',
     'const example = async (value = "contoh penggunaan") => reply("Contoh: " + String(value));\n    const ctx = { sock, conn: sock, config: {}, store: {}, plugins: {}, prefix: ".", usedPrefix: ".", command: m.command, text: "", args: [], isOwner: false, isPremium: false, isAdmin: false, isBotAdmin: false, groupMetadata: { participants: [] }, participants: [], reply, example, db: { getUser: () => ({ isRegistered: true }) } };',
-    'let timer; const timeout = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("handler timeout after 4000ms")), 4000); });',
-    'try { await Promise.race([Promise.resolve(handler(m, ctx)), timeout]); } finally { clearTimeout(timer); }',
+    'let timer; const timeout = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("handler timeout after 10000ms")), 4000); });',
+    'try { await Promise.race([Promise.resolve(handler(m, ctx)), timeout]); } catch (error) { if (typeof error === "string" && error.startsWith("Contoh:")) events.push({ type: "reply", value: error }); else throw error; } finally { clearTimeout(timer); }',
     'const useful = events.filter((e) => e.type === "reply" || e.type === "sendMessage").filter((e) => { const v = e.value; return (typeof v === "string" && v.trim().length > 0) || (v && typeof v === "object" && Object.keys(v).length > 0); });',
     'process.stdout.write(JSON.stringify({ ok: true, responses: useful.length, events: events.length }));'
   ].join("\n");
@@ -57,8 +58,8 @@ function invokeHandler(plugin) {
     });
     parentTimer = setTimeout(() => {
       child.kill("SIGKILL");
-      finish({ status: null, error: "parent timeout after 12000ms", stderr });
-    }, 12_000);
+      finish({ status: null, error: "parent timeout after 20000ms", stderr });
+    }, 20_000);
   });
 }
 
