@@ -7,64 +7,102 @@
 ————–· 「 YT : @ITSME-CUYA 」·–————
  */
 import { ElysiaRuntime } from '../../src/lib/system/bridge.js'
-import path from 'path'
-import fs, { writeFileSync } from 'fs'
+import path from 'node:path'
+import fs from 'node:fs'
+import { createWriteStream } from 'node:fs'
+import { unlink } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { randomUUID } from 'node:crypto'
+import { Transform } from 'node:stream'
+import { pipeline } from 'node:stream/promises'
 import axios from 'axios'
-import os, { tmpdir } from 'os'
 
 const pluginConfig = {
-    name: "drivedl",
-    alias: [],
-    category: "download",
-    description: "drivedl",
-    usage: ".drivedl",
-    example: ".drivedl",
-    isOwner: false,
-    isPremium: false,
-    isGroup: false,
-    isPrivate: false,
-    cooldown: 5,
-    energi: 1,
-    isEnabled: true
+  name: "drivedl",
+  alias: [],
+  category: "download",
+  description: "drivedl",
+  usage: ".drivedl",
+  example: ".drivedl",
+  isOwner: false,
+  isPremium: false,
+  isGroup: false,
+  isPrivate: false,
+  cooldown: 5,
+  energi: 1,
+  isEnabled: true
 }
 
-  async function handler(m, { args, usedPrefix, command, conn }) {
-    const url = args[0]
-    if (!url) throw `Contoh: ${usedPrefix + command} https://drive.google.com/file/d/xxxxxxxxx/view`
+const MAX_FILE_BYTES = 100 * 1024 * 1024
+const DOWNLOAD_TIMEOUT_MS = 60_000
 
-    const fileId = await extractGDrive(url)
-    if (!fileId) throw 'URL Google Drive tidak valid!'
+async function handler(m, { args, usedPrefix, command, conn }) {
+  const url = args[0]
+  if (!url) throw \`Contoh: \${usedPrefix + command} https://drive.google.com/file/d/xxxxxxxxx/view\`
 
-    try {
-      const apiKey = 'AIzaSyAA9ERw-9LZVEohRYtCWka_TQc6oXmvcVU'
-      const metaUrl = `https://www.googleapis.com/drive/v3/files/${fileId}?fields=name,size,mimeType&key=${apiKey}`
-      const downloadUrl = `https://www.googleapis.com/drive/v3/files/${fileId}?alt=media&key=${apiKey}`
+  const fileId = await extractGDrive(url)
+  if (!fileId) throw 'URL Google Drive tidak valid!'
 
-      const metadata = await axios.get(metaUrl)
-      const { name, size, mimeType } = metadata.data
+  let tmpPath
+  try {
+    const apiKey = 'AIzaSyAA9ERw-9LZVEohRYtCWka_TQc6oXmvcVU'
+    const metaUrl = \`https://www.googleapis.com/drive/v3/files/\${encodeURIComponent(fileId)}?fields=name,size,mimeType&key=\${apiKey}\`
+    const downloadUrl = \`https://www.googleapis.com/drive/v3/files/\${encodeURIComponent(fileId)}?alt=media&key=\${apiKey}\`
 
-      m.reply(`Mendownload file...\n\n• Nama: ${name}\n• Ukuran: ${await formatSize(size)}\n• Tipe: ${mimeType}`)
-
-      const res = await axios.get(downloadUrl, { responseType: 'arraybuffer' })
-
-      if (res.status !== 200) {
-        throw `Gagal mengunduh file: ${res.status} ${res.statusText}`
-      }
-
-      const buffer = Buffer.from(res.data, 'binary')
-      const tmpPath = path.join(tmpdir(), name)
-      writeFileSync(tmpPath, buffer)
-
-      await conn.sendMessage(m.chat, {
-        document: { url: tmpPath },
-        fileName: name,
-        mimetype: mimeType || 'application/octet-stream',
-        caption: `File berhasil diunduh!\n\n• Nama: ${name}\n• Ukuran: ${await formatSize(size)}`
-      }, { quoted: m })
-    } catch (err) {
-      console.error(err)
-      throw typeof err === 'string' ? err : `Terjadi kesalahan: ${err.response?.status} ${err.response?.statusText}`
+    const metadata = await axios.get(metaUrl, {
+      timeout: 15_000,
+      maxContentLength: 1024 * 1024,
+      maxRedirects: 0
+    })
+    const { name, size, mimeType } = metadata.data || {}
+    const declaredSize = Number(size || 0)
+    if (Number.isFinite(declaredSize) && declaredSize > MAX_FILE_BYTES) {
+      throw new Error('Ukuran file Google Drive melebihi batas 100 MB.')
     }
+
+    const safeName = path.basename(String(name || 'google-drive-file')).replace(/[<>:"/\\|?*\x00-\x1F]/g, '_').slice(0, 180) || 'google-drive-file'
+    m.reply(\`Mendownload file...\\n\\n• Nama: \${safeName}\\n• Ukuran: \${await formatSize(size)}\\n• Tipe: \${mimeType || 'application/octet-stream'}\`)
+
+    const response = await axios.get(downloadUrl, {
+      responseType: 'stream',
+      timeout: DOWNLOAD_TIMEOUT_MS,
+      maxContentLength: MAX_FILE_BYTES,
+      maxRedirects: 0
+    })
+    if (response.status !== 200) {
+      response.data?.destroy?.()
+      throw new Error(\`Gagal mengunduh file: HTTP \${response.status}\`)
+    }
+
+    const contentLength = Number(response.headers['content-length'] || 0)
+    if (Number.isFinite(contentLength) && contentLength > MAX_FILE_BYTES) {
+      response.data.destroy()
+      throw new Error('Ukuran file Google Drive melebihi batas 100 MB.')
+    }
+
+    tmpPath = path.join(tmpdir(), \`cuyara-drive-\${randomUUID()}.tmp\`)
+    let received = 0
+    const limiter = new Transform({
+      transform(chunk, encoding, callback) {
+        received += chunk.length
+        if (received > MAX_FILE_BYTES) return callback(new Error('Ukuran file Google Drive melebihi batas 100 MB.'))
+        callback(null, chunk)
+      }
+    })
+    await pipeline(response.data, limiter, createWriteStream(tmpPath, { flags: 'wx', mode: 0o600 }))
+
+    await conn.sendMessage(m.chat, {
+      document: { url: tmpPath },
+      fileName: safeName,
+      mimetype: mimeType || 'application/octet-stream',
+      caption: \`File berhasil diunduh!\\n\\n• Nama: \${safeName}\\n• Ukuran: \${await formatSize(received)}\`
+    }, { quoted: m })
+  } catch (err) {
+    console.error('[drivedl]', err)
+    throw typeof err === 'string' ? err : (err.message || 'Gagal mengunduh file Google Drive.')
+  } finally {
+    if (tmpPath) await unlink(tmpPath).catch(() => {})
   }
+}
 
 export { pluginConfig as config, handler }
