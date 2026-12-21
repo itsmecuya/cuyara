@@ -71,4 +71,6 @@ jobs:
           tests/native-canvas-plugin-import.test.mjs
           tests/interactive-response.test.mjs
           tests/session-persistence.test.mjs
-          tests/cuyara-final-validation.test.mjs\n          tests/full-plugin-inventory-audit.test.mjs
+          tests/cuyara-final-validation.test.mjs
+          tests/full-plugin-inventory-audit.test.mjs
+          tests/target-plugin-isolated-import.test.mjs
