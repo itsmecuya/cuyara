@@ -125,6 +125,9 @@ test("Android Kotlin and JNI sources expose only authenticated loopback media ro
   assert.ok(kotlin.includes("/canvas/scene"));
   assert.ok(kotlin.includes("fun renderCanvasScene("));
   assert.match(kotlin, /clipCircle/);
+  assert.match(kotlin, /inJustDecodeBounds = true/);
+  assert.match(kotlin, /inSampleSize = sampleSize/);
+  assert.match(kotlin, /268_435_456L/);
   assert.match(kotlin, /canvas\.clipPath\(clip\)/);
   assert.match(kotlin, /\/pdf\/render/);
   assert.match(kotlin, /PdfRenderer\(descriptor\)/);
