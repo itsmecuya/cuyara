@@ -14,6 +14,7 @@ import { randomUUID } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { lookup } from 'node:dns/promises';
+import { Agent } from 'undici';
 import { isIP } from 'node:net';
 
 const pluginConfig = {
@@ -416,50 +417,76 @@ const pluginConfig = {
       throw new Error('URL audio harus HTTPS publik dan tidak boleh memakai kredensial');
     }
     const literal = isIP(url.hostname);
-    const addresses = literal ? [{ address: url.hostname }] : await lookup(url.hostname, { all: true, verbatim: true });
+    const addresses = literal ? [{ address: url.hostname, family: isIP(url.hostname) }] : await lookup(url.hostname, { all: true, verbatim: true });
     if (!addresses.length || addresses.some(({ address }) => !isPublicAddress(address))) {
       throw new Error('URL audio mengarah ke alamat jaringan privat atau tidak valid');
     }
-    return url;
+    // Keep the exact DNS answer used for validation and pin the HTTPS socket to it.
+    // This closes the validate-then-resolve-again DNS rebinding window.
+    return { url, addresses: addresses.map(({ address, family }) => ({ address, family: family || isIP(address) })) };
+  }
+
+  function createPinnedDispatcher(hostname, addresses) {
+    const pinnedHost = hostname.toLowerCase();
+    const pinned = addresses.map(({ address, family }) => ({ address, family: family || isIP(address) }));
+    return new Agent({
+      connect: {
+        lookup(host, options, callback) {
+          if (String(host).toLowerCase() !== pinnedHost) {
+            callback(new Error('Host DNS mismatch during pinned connection'));
+            return;
+          }
+          if (options?.all) callback(null, pinned);
+          else callback(null, pinned[0].address, pinned[0].family);
+        },
+      },
+    });
   }
 
   async function downloadRemoteAudio(rawUrl, destination) {
-    let url = await validateRemoteAudioUrl(rawUrl);
+    let target = await validateRemoteAudioUrl(rawUrl);
     for (let redirect = 0; redirect <= MAX_REDIRECTS; redirect++) {
-      const response = await fetch(url, {
-        headers: { 'User-Agent': 'Mozilla/5.0', Accept: 'audio/*,video/*,application/octet-stream;q=0.8' },
-        redirect: 'manual',
-        signal: AbortSignal.timeout(15000),
-      });
-      if ([301, 302, 303, 307, 308].includes(response.status)) {
-        const location = response.headers.get('location');
-        if (!location || redirect === MAX_REDIRECTS) throw new Error('Redirect URL audio terlalu banyak atau tidak valid');
-        url = await validateRemoteAudioUrl(new URL(location, url).href);
-        continue;
-      }
-      if (!response.ok) throw new Error(`download HTTP ${response.status}`);
-      const declared = Number(response.headers.get('content-length') || 0);
-      if (declared > MAX_REMOTE_AUDIO_BYTES) throw new Error('Ukuran audio dari URL melebihi batas 25 MB');
-      if (!response.body) throw new Error('Server tidak mengirim data audio');
-      const reader = response.body.getReader();
-      const chunks = [];
-      let total = 0;
+      const dispatcher = createPinnedDispatcher(target.url.hostname, target.addresses);
       try {
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          total += value.byteLength;
-          if (total > MAX_REMOTE_AUDIO_BYTES) {
-            await reader.cancel();
-            throw new Error('Ukuran audio dari URL melebihi batas 25 MB');
-          }
-          chunks.push(Buffer.from(value));
+        const response = await fetch(target.url, {
+          dispatcher,
+          headers: { 'User-Agent': 'Mozilla/5.0', Accept: 'audio/*,video/*,application/octet-stream;q=0.8' },
+          redirect: 'manual',
+          signal: AbortSignal.timeout(15000),
+        });
+        if ([301, 302, 303, 307, 308].includes(response.status)) {
+          const location = response.headers.get('location');
+          if (response.body) await response.body.cancel().catch(() => {});
+          if (!location || redirect === MAX_REDIRECTS) throw new Error('Redirect URL audio terlalu banyak atau tidak valid');
+          target = await validateRemoteAudioUrl(new URL(location, target.url).href);
+          continue;
         }
+        if (!response.ok) throw new Error(`download HTTP ${response.status}`);
+        const declared = Number(response.headers.get('content-length') || 0);
+        if (declared > MAX_REMOTE_AUDIO_BYTES) throw new Error('Ukuran audio dari URL melebihi batas 25 MB');
+        if (!response.body) throw new Error('Server tidak mengirim data audio');
+        const reader = response.body.getReader();
+        const chunks = [];
+        let total = 0;
+        try {
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            total += value.byteLength;
+            if (total > MAX_REMOTE_AUDIO_BYTES) {
+              await reader.cancel();
+              throw new Error('Ukuran audio dari URL melebihi batas 25 MB');
+            }
+            chunks.push(Buffer.from(value));
+          }
+        } finally {
+          reader.releaseLock();
+        }
+        await writeFile(destination, Buffer.concat(chunks, total), { flag: 'wx' });
+        return;
       } finally {
-        reader.releaseLock();
+        await dispatcher.close().catch(() => {});
       }
-      await writeFile(destination, Buffer.concat(chunks, total), { flag: 'wx' });
-      return;
     }
     throw new Error('Tidak dapat mengunduh URL audio');
   }
