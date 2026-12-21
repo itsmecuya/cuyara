@@ -175,23 +175,7 @@ const toSmallCaps = (str) => {
 
           const doc = new PDFDocument({ autoFirstPage: false });
           const chunks = [];
-
-          doc.on('data', chunk => chunks.push(chunk));
-
-          for (const img of imageBuffers) {
-              doc.addPage({
-                  size: [img.width, img.height],
-                  margin: 0
-              });
-              doc.image(img.buffer, 0, 0, {
-                  width: img.width,
-                  height: img.height
-              });
-          }
-
-          doc.end();
-
-          const pdfBuffer = await new Promise((resolve, reject) => {
+          const pdfBufferPromise = new Promise((resolve, reject) => {
               let totalBytes = 0;
               doc.on('data', (chunk) => {
                   totalBytes += chunk.length;
@@ -204,6 +188,13 @@ const toSmallCaps = (str) => {
               doc.once('end', () => resolve(Buffer.concat(chunks)));
               doc.once('error', reject);
           });
+
+          for (const img of imageBuffers) {
+              doc.addPage({ size: [img.width, img.height], margin: 0 });
+              doc.image(img.buffer, 0, 0, { width: img.width, height: img.height });
+          }
+          doc.end();
+          const pdfBuffer = await pdfBufferPromise;
 
           let caption = `📄 *${toSmallCaps('Berhasil Membuat Dokumen PDF')}*\n\n` +
               `• 📝 *${toSmallCaps('Nama File:')}* ${finalPdfName}\n` +
