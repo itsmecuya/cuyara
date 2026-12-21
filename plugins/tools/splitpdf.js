@@ -80,6 +80,8 @@ async function handler(m, { sock, text, prefix }) {
 
   await m.react("⏳").catch(() => {});
   try {
+    const declaredPdfBytes = Number(target.msg?.fileLength ?? target.fileLength ?? target.msg?.fileSize ?? target.fileSize ?? 0);
+    if (Number.isFinite(declaredPdfBytes) && declaredPdfBytes > MAX_PDF_BYTES) throw new Error("Ukuran PDF melebihi batas 20 MB.");
     const buf = await target.download();
     if (!buf || !buf.length) {
       await m.react("❌").catch(() => {});
