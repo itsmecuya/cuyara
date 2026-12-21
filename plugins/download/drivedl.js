@@ -80,7 +80,7 @@ async function handler(m, { args, usedPrefix, command, conn }) {
     }
 
     const safeName = path.basename(String(name || 'google-drive-file')).replace(/[<>:"\/\\|?*\x00-\x1F]/g, '_').slice(0, 180) || 'google-drive-file'
-    m.reply(`Mendownload file...\\n\\n• Nama: ${safeName}\\n• Ukuran: ${await formatSize(size)}\\n• Tipe: ${mimeType || 'application/octet-stream'}`)
+    m.reply(`Mendownload file...\n\n• Nama: ${safeName}\n• Ukuran: ${await formatSize(size)}\n• Tipe: ${mimeType || 'application/octet-stream'}`)
 
     const response = await axios.get(downloadUrl, {
       responseType: 'stream',
@@ -114,7 +114,7 @@ async function handler(m, { args, usedPrefix, command, conn }) {
       document: { url: tmpPath },
       fileName: safeName,
       mimetype: mimeType || 'application/octet-stream',
-      caption: `File berhasil diunduh!\\n\\n• Nama: ${safeName}\\n• Ukuran: ${await formatSize(received)}`
+      caption: `File berhasil diunduh!\n\n• Nama: ${safeName}\n• Ukuran: ${await formatSize(received)}`
     }, { quoted: m })
   } catch (err) {
     console.error('[drivedl]', err)
