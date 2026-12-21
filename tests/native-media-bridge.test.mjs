@@ -40,6 +40,33 @@ test("Native FFmpeg bridge rejects empty argument lists before making a request"
   );
 });
 
+test("Native FFmpeg failures retain return code and encoder diagnostics", async () => {
+  const oldPort = process.env.CUYARA_MEDIA_BRIDGE_PORT;
+  const oldToken = process.env.CUYARA_MEDIA_BRIDGE_TOKEN;
+  const originalFetch = globalThis.fetch;
+  process.env.CUYARA_MEDIA_BRIDGE_PORT = "43211";
+  process.env.CUYARA_MEDIA_BRIDGE_TOKEN = "b".repeat(48);
+  globalThis.fetch = async (url) => {
+    const payload = String(url).includes("/ffmpeg/exec")
+      ? { ok: true, sessionId: 456 }
+      : { ok: true, status: "failed", returnCode: 1, output: "Unknown encoder 'libwebp'", error: "" };
+    return { ok: true, status: 200, json: async () => payload };
+  };
+  try {
+    await assert.rejects(
+      executeNativeFfmpeg(["-i", "in.mp4", "out.webp"], { pollIntervalMs: 100 }),
+      (error) => error.code === "CUYARA_FFMPEG_SESSION_FAILED" &&
+        /return code: 1/.test(error.message) && /Unknown encoder 'libwebp'/.test(error.message),
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (oldPort === undefined) delete process.env.CUYARA_MEDIA_BRIDGE_PORT;
+    else process.env.CUYARA_MEDIA_BRIDGE_PORT = oldPort;
+    if (oldToken === undefined) delete process.env.CUYARA_MEDIA_BRIDGE_TOKEN;
+    else process.env.CUYARA_MEDIA_BRIDGE_TOKEN = oldToken;
+  }
+});
+
 
 test("Android Kotlin and JNI sources expose only authenticated loopback media routes", async () => {
   const fs = await import("node:fs");
@@ -70,14 +97,10 @@ test("Android Kotlin and JNI sources expose only authenticated loopback media ro
   );
   assert.match(rankCanvas, /renderNativeTextCard/);
   assert.match(rankCanvas, /renderNativeStickerCanvas/);
-  assert.match(bratVideo, /executeNativeFfmpeg/);
+  assert.match(bratVideo, /runFfmpeg as runSharedFfmpeg/);
+  assert.match(bratVideo, /runSharedFfmpeg\(args/);
   assert.match(bratVideo, /renderNativeStickerCanvas/);
-  assert.equal(bratVideo.includes('import ffmpegStatic from "ffmpeg-static"'), false);
-  assert.equal(bratVideo.includes('import ffmpegInstaller from "@ffmpeg-installer/ffmpeg"'), false);
-  assert.ok(bratVideo.includes("async function resolveDesktopFfmpegBin"));
-  assert.ok(bratVideo.includes('process.platform === "android"'));
-  assert.ok(bratVideo.includes('await import("ffmpeg-static")'));
-  assert.ok(bratVideo.includes('await import("@ffmpeg-installer/ffmpeg")'));
+  assert.doesNotMatch(bratVideo, /from ["']node:child_process["']|execFileAsync|from ["']ffmpeg-static["']|from ["']@ffmpeg-installer\/ffmpeg["']/);
   const bratEmoji = fs.readFileSync(
     path.resolve("src/lib/core/brat-emoji.js"),
     "utf8",
@@ -595,4 +618,70 @@ test("shared FFmpeg runner translates libx264 jobs to MediaCodec before invoking
     if (oldToken === undefined) delete process.env.CUYARA_MEDIA_BRIDGE_TOKEN;
     else process.env.CUYARA_MEDIA_BRIDGE_TOKEN = oldToken;
   }
+});
+
+
+test("regular sticker commands use the shared Android-native FFmpeg pipeline", async () => {
+  const fs = await import("node:fs");
+  const plugin = fs.readFileSync("plugins/sticker/sticker.js", "utf8");
+  const sticker2 = fs.readFileSync("plugins/sticker/sticker2.js", "utf8");
+  const socket = fs.readFileSync("src/lib/core/socket.js", "utf8");
+  assert.match(plugin, /runFfmpeg/);
+  assert.match(plugin, /getRuntimeTempDir/);
+  assert.doesNotMatch(plugin, /child_process|promisify|execAsync|ffprobe -v/);
+  assert.match(socket, /processImageWithFfmpeg/);
+  assert.match(socket, /runFfmpeg/);
+  assert.doesNotMatch(socket, /getSharp|configureFluentFfmpeg|fluent-ffmpeg/);
+  assert.match(socket, /sock\.sendImageAsSticker[\s\S]*?imageToWebp\(buffer\)/);
+  assert.match(socket, /sock\.sendVideoAsSticker[\s\S]*?videoToWebp\(buffer\)/);
+});
+
+
+test("regular sticker pipeline uses FFmpegKitNext and always cleans temporary media", async () => {
+  const fs = await import("node:fs");
+  const plugin = fs.readFileSync("plugins/sticker/sticker.js", "utf8");
+  const sticker2 = fs.readFileSync("plugins/sticker/sticker2.js", "utf8");
+  const socket = fs.readFileSync("src/lib/core/socket.js", "utf8");
+  assert.match(plugin, /runFfmpeg/);
+  assert.match(plugin, /-c:v", "mpeg4"/);
+  assert.match(plugin, /finally\s*\{/);
+  assert.match(plugin, /Gagal membuat stiker:.*error\?\.message/);
+  assert.doesNotMatch(plugin, /node:child_process|promisify|execAsync|ffprobe -v/);
+  assert.match(sticker2, /runFfmpeg/);
+  assert.match(sticker2, /-c:v",\s*"libwebp"/);
+  assert.match(sticker2, /-c:a",\s*"libopus"/);
+  assert.ok(sticker2.includes(String.raw`diagnostic.match(/Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/)`));
+  assert.doesNotMatch(sticker2, /child_process|execFileAsync/);
+  assert.match(socket, /processImageWithFfmpeg/);
+  assert.match(socket, /let webpBuffer = await imageToWebp\(buffer\)/);
+  assert.match(socket, /webpBuffer = await addExifToWebp/);
+  assert.match(socket, /const _WRAPPER_KEYS = \[/);
+  assert.match(socket, /-c:v", "libwebp"/);
+  assert.match(socket, /runFfmpeg\(\[/);
+  assert.doesNotMatch(socket, /getSharp|configureFluentFfmpeg|fluent-ffmpeg/);
+});
+
+
+test("Android cold start keeps native loading off UI thread and retries slow server readiness", async () => {
+  const fs = await import("node:fs");
+  const activity = fs.readFileSync("android/app/src/main/java/com/cuyara/pro/MainActivity.kt", "utf8");
+  assert.match(activity, /Thread\(\s*\{/);
+  assert.match(activity, /"cuyara-native-loader"/);
+  assert.match(activity, /attempts < 120/);
+  assert.match(activity, /isFinishing \|\| isDestroyed/);
+  assert.match(activity, /checkNativeRuntimeInBackground\(\)/);
+  assert.match(activity, /server lokal CUYARA belum siap setelah 60 detik/);
+});
+
+
+test("Timothy Canvas falls back to Android Bitmap/Canvas when the optional N-API binding fails", async () => {
+  const fs = await import("node:fs");
+  const source = fs.readFileSync("src/lib/features/timothy-canvas.cjs", "utf8");
+  assert.match(source, /native-media-bridge\.js/);
+  assert.match(source, /renderNativeStickerCanvas/);
+  assert.match(source, /getRuntimeTempDir\('tmp'\)/);
+  assert.match(source, /sourceImagePath:\s*templatePath/);
+  assert.ok(source.includes(String.raw`split(/\s+/)`));
+  assert.ok(source.includes(String.raw`lines.join('\n')`));
+  assert.match(source, /Canvas Timothy tidak dapat dimuat/);
 });

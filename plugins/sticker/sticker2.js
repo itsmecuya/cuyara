@@ -348,7 +348,7 @@ async function probeVideoMeta(inPath, fallbackSeconds = 0) {
   } catch (error) {
     diagnostic = String(error?.stderr || error?.session?.output || error?.message || "");
   }
-  const match = diagnostic.match(/Duration:\\s*(\\d+):(\\d+):(\\d+(?:\\.\\d+)?)/);
+  const match = diagnostic.match(/Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/);
   if (match) {
     duration = Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3]);
   }
