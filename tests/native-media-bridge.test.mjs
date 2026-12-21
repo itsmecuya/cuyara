@@ -124,6 +124,8 @@ test("Android Kotlin and JNI sources expose only authenticated loopback media ro
   assert.match(kotlin, /\/canvas\/render/);
   assert.ok(kotlin.includes("/canvas/scene"));
   assert.ok(kotlin.includes("fun renderCanvasScene("));
+  assert.match(kotlin, /clipCircle/);
+  assert.match(kotlin, /canvas\.clipPath\(clip\)/);
   assert.match(kotlin, /\/pdf\/render/);
   assert.match(kotlin, /PdfRenderer\(descriptor\)/);
   assert.match(kotlin, /androidPdfRenderer/);
@@ -693,16 +695,16 @@ test("Android cold start keeps native loading off UI thread and retries slow ser
 });
 
 
-test("Timothy Canvas falls back to Android Bitmap/Canvas when the optional N-API binding fails", async () => {
+test("Timothy Canvas uses a positioned native scene when N-API Canvas is unavailable", async () => {
   const fs = await import("node:fs");
   const source = fs.readFileSync("src/lib/features/timothy-canvas.cjs", "utf8");
   assert.match(source, /native-media-bridge\.js/);
-  assert.match(source, /renderNativeStickerCanvas/);
-  assert.match(source, /getRuntimeTempDir\('tmp'\)/);
-  assert.match(source, /sourceImagePath:\s*templatePath/);
-  assert.ok(source.includes(String.raw`split(/\s+/)`));
-  assert.ok(source.includes(String.raw`lines.join('\n')`));
-  assert.match(source, /Canvas Timothy tidak dapat dimuat/);
+  assert.match(source, /renderNativeCanvasScene/);
+  assert.match(source, /getRuntimeTempDir\(['"]tmp['"]\)/);
+  assert.match(source, /type:\s*['"]image['"],\s*path:\s*templatePath/);
+  assert.match(source, /headlineLines/);
+  assert.match(source, /shadowColor:\s*['"]#00b4ff['"]/);
+  assert.match(source, /descriptionLines/);
 });
 
 test("PDF tools use Android PdfRenderer and the shared FFmpeg image backend instead of missing native binaries", async () => {
@@ -724,6 +726,17 @@ test("PDF tools use Android PdfRenderer and the shared FFmpeg image backend inst
   assert.doesNotMatch(img2pdf, /import\(['"]sharp['"]\)|from ['"]sharp['"]/);
   assert.match(processor, /inputArgs = \[\]/);
   assert.match(processor, /maxPixels = 0/);
+});
+
+test("IQC has an Android-native fallback that renders a reaction bar, message bubble, and context menu", async () => {
+  const fs = await import("node:fs");
+  const source = fs.readFileSync("plugins/canvas/iqc.js", "utf8");
+  assert.match(source, /async function generateNativeIQC/);
+  assert.match(source, /renderNativeCanvasScene/);
+  assert.match(source, /const menuItems = \[/);
+  assert.match(source, /const messageLines = wrap\(targetText/);
+  assert.match(source, /readFile\(outputPath\)/);
+  assert.match(source, /unlink\(outputPath\)/);
 });
 
 test("structured Canvas scene validates layers and sends them to the authenticated native renderer", async () => {
