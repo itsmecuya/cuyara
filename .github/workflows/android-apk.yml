@@ -23,7 +23,7 @@ on:
       - 'scripts/audit-release-readiness.mjs'
       - 'tests/**'
   pull_request:
-    branches: [main]
+    branches: [main, fix/pdf-bridge-test-syntax-ci]
     paths:
       - ".github/workflows/android-apk.yml"
       - ".github/workflows/build-ffmpegkitnext-android.yml"
