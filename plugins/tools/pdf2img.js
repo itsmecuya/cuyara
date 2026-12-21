@@ -38,7 +38,8 @@ const { downloadMediaMessage } = (await import('@rexxhayanasi/elaina-baileys'))
   function renderPdf(inputPath, outputPattern) {
       return new Promise((resolve, reject) => {
           const child = spawn('gs', [
-              '-dNOPAUSE', '-dBATCH', '-dSAFER', '-sDEVICE=jpeg', '-r120',
+              '-dNOPAUSE', '-dBATCH', '-dSAFER', '-dMaxBitmap=67108864', '-sDEVICE=jpeg', '-r120', '-dJPEGQ=75',
+              '-dFIXEDMEDIA', '-dPDFFitPage', '-dDEVICEWIDTHPOINTS=612', '-dDEVICEHEIGHTPOINTS=792',
               '-dFirstPage=1', `-dLastPage=${MAX_PDF_PAGES + 1}`,
               `-sOutputFile=${outputPattern}`, inputPath
           ], { stdio: ['ignore', 'ignore', 'pipe'] });
