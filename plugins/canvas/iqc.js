@@ -203,4 +203,4 @@ async function handler(m, { sock, text }) {
     }
 }
 
-export { pluginConfig as config, handler };
+export { pluginConfig as config, handler, generateNativeIQC };
