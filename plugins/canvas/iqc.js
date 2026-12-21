@@ -71,7 +71,7 @@ async function generateNativeIQC(targetText, timeStr, options = {}) {
     const wrap = (value, maxChars) => {
         const output = [];
         let line = '';
-        for (const word of String(value || '').split(/\\s+/).filter(Boolean)) {
+        for (const word of String(value || '').split(/\s+/).filter(Boolean)) {
             const next = line ? line + ' ' + word : word;
             if (line && next.length > maxChars) {
                 output.push(line);
