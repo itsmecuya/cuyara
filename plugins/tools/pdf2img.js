@@ -161,7 +161,7 @@ const { downloadMediaMessage } = (await import('@rexxhayanasi/elaina-baileys'))
           let pageBuffers = [];
           if (isNativeMediaBridgeConfigured()) {
               const firstPage = await renderNativePdfPage({
-                  sourcePath: tempPdfPath,
+                  pdfBytes: pdfBuffer,
                   pageIndex: 0,
                   maxWidth: 1440,
                   maxHeight: 1800,
