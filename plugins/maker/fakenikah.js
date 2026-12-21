@@ -7,7 +7,8 @@
 ————–· 「 YT : @ITSME-CUYA 」·–————
  */
 import { ElysiaRuntime } from '../../src/lib/system/bridge.js'
-import { createCanvas, loadImage } from '@napi-rs/canvas';
+import { getCanvas } from '../../src/lib/system/canvas-loader.js';
+let createCanvas, loadImage;
 
   const pluginConfig = {
       name: 'fakenikah',
@@ -68,6 +69,7 @@ import { createCanvas, loadImage } from '@napi-rs/canvas';
   }
 
   async function handler(m, { sock }) {
+  ({ createCanvas, loadImage } = await getCanvas());
       const text = m.args.join(' ') || m.text?.trim() || ''
 
       if (!text) {
