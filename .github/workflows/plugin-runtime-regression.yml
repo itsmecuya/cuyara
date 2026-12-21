@@ -63,4 +63,5 @@ jobs:
           tests/plugin-registry-regression.test.mjs
           tests/native-media-bridge.test.mjs
           tests/interactive-response.test.mjs
+          tests/session-persistence.test.mjs
           tests/cuyara-final-validation.test.mjs
