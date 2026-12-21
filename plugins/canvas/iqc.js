@@ -7,8 +7,6 @@
 ————–· 「 YT : @ITSME-CUYA 」·–————
  */
 import { readFile, unlink } from 'node:fs/promises';
-import { existsSync, unlinkSync } from 'node:fs';
-import { join } from 'node:path';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
