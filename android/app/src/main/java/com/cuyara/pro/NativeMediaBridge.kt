@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.pdf.PdfRenderer
@@ -209,6 +210,17 @@ class NativeMediaBridge(context: Context) {
           textColor = data.optInt("textColor", Color.WHITE),
           fontSizePx = data.optDouble("fontSizePx", 48.0).toFloat(),
           sourceImagePath = data.optString("sourceImagePath").takeIf { it.isNotBlank() },
+        )
+        200 to JSONObject().put("ok", true).put("path", output.absolutePath)
+      }
+
+      method == "POST" && path == "/canvas/scene" -> {
+        val data = JSONObject(body.toString(Charsets.UTF_8))
+        val output = renderCanvasScene(
+          width = data.getInt("width"),
+          height = data.getInt("height"),
+          backgroundColor = data.optInt("backgroundColor", Color.TRANSPARENT),
+          layers = data.getJSONArray("layers"),
         )
         200 to JSONObject().put("ok", true).put("path", output.absolutePath)
       }
@@ -439,6 +451,203 @@ class NativeMediaBridge(context: Context) {
         check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)) {
           "Gagal mengompres Bitmap menjadi PNG."
         }
+        stream.flush()
+      }
+      return output
+    } finally {
+      bitmap.recycle()
+    }
+  }
+
+  /**
+   * Render a bounded, declarative scene using Android's native Canvas.
+   * Coordinates are absolute pixels; image paths are restricted to app-private
+   * storage. The bridge deliberately accepts drawing primitives, not scripts.
+   */
+  fun renderCanvasScene(
+    width: Int,
+    height: Int,
+    backgroundColor: Int = Color.TRANSPARENT,
+    layers: org.json.JSONArray,
+  ): File {
+    check(!closed.get()) { "NativeMediaBridge sudah ditutup." }
+    require(width in 1..4096 && height in 1..4096) { "Ukuran canvas di luar batas." }
+    require(width.toLong() * height.toLong() <= 16_777_216L) { "Canvas terlalu besar." }
+    require(layers.length() in 1..200) { "Scene harus memiliki 1 sampai 200 layer." }
+
+    fun color(layer: JSONObject, key: String, fallback: Int): Int {
+      val value = layer.opt(key)
+      return when (value) {
+        is Number -> value.toInt()
+        is String -> runCatching { Color.parseColor(value) }.getOrDefault(fallback)
+        else -> fallback
+      }
+    }
+    fun number(layer: JSONObject, key: String, fallback: Float): Float {
+      val value = layer.optDouble(key, fallback.toDouble()).toFloat()
+      require(value.isFinite() && kotlin.math.abs(value) <= 8192f) { "Koordinat scene tidak valid: $key" }
+      return value
+    }
+    fun wrappedLines(text: String, paint: Paint, maxWidth: Float, maxLines: Int): List<String> {
+      val output = mutableListOf<String>()
+      text.split('\n').forEach { paragraph ->
+        if (paragraph.isEmpty()) {
+          output.add("")
+        } else {
+          var line = ""
+          paragraph.split(Regex("\\s+")).forEach { word ->
+            val candidate = if (line.isEmpty()) word else "$line $word"
+            if (line.isNotEmpty() && paint.measureText(candidate) > maxWidth) {
+              output.add(line)
+              line = word
+            } else line = candidate
+          }
+          if (line.isNotEmpty()) output.add(line)
+        }
+      }
+      return output.take(maxLines)
+    }
+
+    val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    try {
+      val canvas = Canvas(bitmap)
+      canvas.drawColor(backgroundColor)
+      for (index in 0 until layers.length()) {
+        val layer = layers.optJSONObject(index) ?: throw IllegalArgumentException("Layer $index bukan object.")
+        val type = layer.optString("type").lowercase()
+        val x = number(layer, "x", 0f)
+        val y = number(layer, "y", 0f)
+        val w = number(layer, "width", width.toFloat())
+        val h = number(layer, "height", height.toFloat())
+        require(w >= 0f && h >= 0f) { "Dimensi layer tidak valid." }
+        val bounds = RectF(x, y, x + w, y + h)
+        when (type) {
+          "rect", "roundrect" -> {
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+              color = color(layer, "color", Color.TRANSPARENT)
+              style = if (layer.optBoolean("stroke", false)) Paint.Style.STROKE else Paint.Style.FILL
+              strokeWidth = number(layer, "strokeWidth", 1f).coerceIn(0f, 128f)
+            }
+            if (type == "roundrect") canvas.drawRoundRect(bounds, number(layer, "radius", 16f), number(layer, "radius", 16f), paint)
+            else canvas.drawRect(bounds, paint)
+          }
+          "circle" -> {
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+              color = color(layer, "color", Color.TRANSPARENT)
+              style = if (layer.optBoolean("stroke", false)) Paint.Style.STROKE else Paint.Style.FILL
+              strokeWidth = number(layer, "strokeWidth", 1f).coerceIn(0f, 128f)
+            }
+            canvas.drawCircle(x + w / 2f, y + h / 2f, min(w, h) / 2f, paint)
+          }
+          "line" -> {
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+              color = color(layer, "color", Color.WHITE)
+              strokeWidth = number(layer, "strokeWidth", 2f).coerceIn(0.1f, 128f)
+            }
+            canvas.drawLine(x, y, x + w, y + h, paint)
+          }
+          "image" -> {
+            val sourcePath = layer.optString("path")
+            require(sourcePath.isNotBlank()) { "Image layer $index tidak memiliki path." }
+            val source = resolveAppFile(sourcePath)
+            val decoded = BitmapFactory.decodeFile(source.absolutePath)
+              ?: throw IllegalArgumentException("Image layer $index tidak dapat dibaca.")
+            try {
+              val fit = layer.optString("fit", "cover").lowercase()
+              val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+                alpha = layer.optInt("alpha", 255).coerceIn(0, 255)
+              }
+              val destination = when (fit) {
+                "contain" -> {
+                  val scale = min(w / decoded.width.toFloat(), h / decoded.height.toFloat())
+                  val dw = decoded.width * scale
+                  val dh = decoded.height * scale
+                  RectF(x + (w - dw) / 2f, y + (h - dh) / 2f, x + (w + dw) / 2f, y + (h + dh) / 2f)
+                }
+                "stretch" -> bounds
+                else -> {
+                  val sourceRatio = decoded.width.toFloat() / decoded.height.toFloat()
+                  val targetRatio = if (h == 0f) sourceRatio else w / h
+                  val src = if (sourceRatio > targetRatio) {
+                    val cropWidth = (decoded.height * targetRatio).toInt().coerceAtLeast(1)
+                    val left = (decoded.width - cropWidth) / 2
+                    Rect(left, 0, left + cropWidth, decoded.height)
+                  } else {
+                    val cropHeight = (decoded.width / targetRatio).toInt().coerceAtLeast(1)
+                    val top = (decoded.height - cropHeight) / 2
+                    Rect(0, top, decoded.width, top + cropHeight)
+                  }
+                  canvas.drawBitmap(decoded, src, bounds, paint)
+                  null
+                }
+              }
+              if (destination != null) canvas.drawBitmap(decoded, null, destination, paint)
+            } finally {
+              decoded.recycle()
+            }
+          }
+          "text" -> {
+            val text = layer.optString("text")
+            require(text.length <= 4000) { "Teks layer terlalu panjang." }
+            if (text.isNotEmpty()) {
+              val fontSize = number(layer, "fontSize", 32f).coerceIn(1f, 512f)
+              val bold = layer.optBoolean("bold", false)
+              val family = layer.optString("fontFamily", "sans-serif")
+              val align = when (layer.optString("align", "left").lowercase()) {
+                "center" -> Paint.Align.CENTER
+                "right" -> Paint.Align.RIGHT
+                else -> Paint.Align.LEFT
+              }
+              val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = color(layer, "color", Color.WHITE)
+                textSize = fontSize
+                textAlign = align
+                typeface = Typeface.create(family, if (bold) Typeface.BOLD else Typeface.NORMAL)
+              }
+              val maxWidth = number(layer, "maxWidth", if (w > 0f) w else width.toFloat()).coerceIn(1f, width.toFloat() * 2f)
+              val lines = wrappedLines(text, paint, maxWidth, layer.optInt("maxLines", 32).coerceIn(1, 64))
+              val lineHeight = number(layer, "lineHeight", fontSize * 1.2f).coerceIn(fontSize * 0.8f, fontSize * 2.5f)
+              val totalHeight = lines.size * lineHeight
+              val vertical = layer.optString("verticalAlign", "top").lowercase()
+              val startY = when (vertical) {
+                "center" -> y + (h - totalHeight) / 2f - paint.ascent()
+                "bottom" -> y + h - totalHeight - paint.ascent()
+                else -> y - paint.ascent()
+              }
+              val strokeWidth = number(layer, "strokeWidth", 0f).coerceIn(0f, 32f)
+              val strokeColor = color(layer, "strokeColor", Color.TRANSPARENT)
+              val shadowRadius = number(layer, "shadowRadius", 0f).coerceIn(0f, 64f)
+              val shadowColor = color(layer, "shadowColor", Color.BLACK)
+              val shadowDx = number(layer, "shadowDx", 0f)
+              val shadowDy = number(layer, "shadowDy", 0f)
+              val textX = when (align) {
+                Paint.Align.CENTER -> x + w / 2f
+                Paint.Align.RIGHT -> x + w
+                else -> x
+              }
+              lines.forEachIndexed { lineIndex, line ->
+                val baseline = startY + lineIndex * lineHeight
+                if (strokeWidth > 0f) {
+                  val stroke = Paint(paint).apply {
+                    style = Paint.Style.STROKE
+                    this.strokeWidth = strokeWidth
+                    color = strokeColor
+                    clearShadowLayer()
+                  }
+                  canvas.drawText(line, textX, baseline, stroke)
+                }
+                if (shadowRadius > 0f) paint.setShadowLayer(shadowRadius, shadowDx, shadowDy, shadowColor)
+                canvas.drawText(line, textX, baseline, paint)
+                paint.clearShadowLayer()
+              }
+            }
+          }
+          else -> throw IllegalArgumentException("Jenis layer tidak didukung: $type")
+        }
+      }
+      val output = File(mediaDir, "scene-${UUID.randomUUID()}.png")
+      FileOutputStream(output).use { stream ->
+        check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)) { "Gagal mengompres scene menjadi PNG." }
         stream.flush()
       }
       return output
