@@ -79,7 +79,7 @@ async function handler(m, { args, usedPrefix, command, conn }) {
       throw new Error('Ukuran file Google Drive melebihi batas 100 MB.')
     }
 
-    const safeName = path.basename(String(name || 'google-drive-file')).replace(/[<>:"/\\|?*\x00-\x1F]/g, '_').slice(0, 180) || 'google-drive-file'
+    const safeName = path.basename(String(name || 'google-drive-file')).replace(/[<>:"\\/\\\\|?*\x00-\x1F]/g, '_').slice(0, 180) || 'google-drive-file'
     m.reply(\`Mendownload file...\\n\\n• Nama: \${safeName}\\n• Ukuran: \${await formatSize(size)}\\n• Tipe: \${mimeType || 'application/octet-stream'}\`)
 
     const response = await axios.get(downloadUrl, {
