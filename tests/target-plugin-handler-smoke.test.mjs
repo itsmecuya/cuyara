@@ -7,7 +7,7 @@ import { pathToFileURL } from "node:url";
 
 const root = process.cwd();
 const manifest = JSON.parse(fs.readFileSync(path.join(root, "docs/plugin-manifest.json"), "utf8"));
-const categories = ["canvas", "tools", "maker", "sticker"];
+// Empty-input invocation is a handler smoke layer, not valid-input output validation.\nconst categories = ["canvas", "tools", "maker", "sticker"];
 const expected = { canvas: 25, tools: 144, maker: 154, sticker: 24 };
 const targets = manifest.plugins.filter((plugin) => {
   const parts = plugin.file.split("/");
