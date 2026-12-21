@@ -7,7 +7,7 @@
 ————–· 「 YT : @ITSME-CUYA 」·–————
  */
 import { ElysiaRuntime } from '../../src/lib/system/bridge.js'
-import { createCanvas, loadImage } from "@napi-rs/canvas";
+import { getCanvas } from "../../src/lib/system/canvas-loader.js";
 import { downloadMediaMessage, getContentType } from '@rexxhayanasi/elaina-baileys';
 import axios from "axios";
 
@@ -67,6 +67,7 @@ const te = ElysiaRuntime.te;
     await m.react("🕕");
 
     try {
+      const { createCanvas, loadImage } = await getCanvas();
       media = await downloadMediaMessage(msgObj, "buffer", {});
       if (!media) throw new Error("Gagal membaca media");
 
