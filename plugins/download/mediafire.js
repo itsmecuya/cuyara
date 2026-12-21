@@ -145,7 +145,7 @@ async function downloadMediaFireFile(url) {
 }
 
 async function handler(m, { conn, text, usedPrefix, command }) {
-  if (!text) throw `Contoh:\\n${usedPrefix + command} https://www.mediafire.com/file/xxxxx`
+  if (!text) throw `Contoh:\n${usedPrefix + command} https://www.mediafire.com/file/xxxxx`
   await m.react('🕒')
 
   let tmpPath
@@ -166,7 +166,7 @@ async function handler(m, { conn, text, usedPrefix, command }) {
       document: { url: tmpPath },
       mimetype: 'application/octet-stream',
       fileName,
-      caption: `📦 MediaFire Downloader\\n📝 Nama: ${res.filename}\\n📁 Tipe: ${res.filetype}\\n📏 Ukuran: ${res.filesize}\\n📅 Upload: ${res.uploaded}`
+      caption: `📦 MediaFire Downloader\n📝 Nama: ${res.filename}\n📁 Tipe: ${res.filetype}\n📏 Ukuran: ${res.filesize}\n📅 Upload: ${res.uploaded}`
     }, { quoted: m })
   } catch (error) {
     await m.reply(typeof error === 'string' ? error : (error.message || '❌ Gagal mengambil file MediaFire.'))
