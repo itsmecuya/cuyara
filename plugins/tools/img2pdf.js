@@ -10,6 +10,13 @@ import { ElysiaRuntime } from '../../src/lib/system/bridge.js'
 const elysiaGlobal = ElysiaRuntime.elysiaGlobal;
 import { downloadMediaMessage } from '@rexxhayanasi/elaina-baileys'
 
+const MAX_IMAGES = 10;
+const MAX_IMAGE_BYTES = 12 * 1024 * 1024;
+const MAX_TOTAL_IMAGE_BYTES = 30 * 1024 * 1024;
+const MAX_IMAGE_PIXELS = 40_000_000;
+const MAX_CONVERTED_BYTES = 30 * 1024 * 1024;
+const MAX_PDF_BYTES = 40 * 1024 * 1024;
+
 const pluginConfig = {
     name: "img2pdf",
     alias: [],
@@ -125,17 +132,28 @@ const toSmallCaps = (str) => {
           return reply(help);
       }
 
+      if (validMediaMsgs.length > MAX_IMAGES) return reply(`⚠️ Maksimal ${MAX_IMAGES} gambar untuk satu PDF.`);
       await reply(`⏳ *${toSmallCaps('Sedang mengubah')}* ${validMediaMsgs.length} *${toSmallCaps('gambar menjadi PDF, tunggu sebentar ya kak~')}*`);
 
       try {
           const imageBuffers = [];
+          let totalInputBytes = 0;
+          let totalConvertedBytes = 0;
           for (const msg of validMediaMsgs) {
+              const declaredBytes = Number(msg.msg?.fileLength ?? msg.fileLength ?? msg.msg?.fileSize ?? msg.fileSize ?? 0);
+              if (Number.isFinite(declaredBytes) && declaredBytes > MAX_IMAGE_BYTES) throw new Error('Setiap gambar dibatasi maksimal 12 MB.');
               const buf = await extractMediaBuffer(msg, client);
               if (buf) {
-                  const convertedJpeg = await sharp(buf)
-                      .jpeg({ quality: 90 })
-                      .toBuffer()
-                      .catch(() => null);
+                  if (buf.length > MAX_IMAGE_BYTES) throw new Error('Setiap gambar dibatasi maksimal 12 MB.');
+                  totalInputBytes += buf.length;
+                  if (totalInputBytes > MAX_TOTAL_IMAGE_BYTES) throw new Error('Total ukuran gambar dibatasi maksimal 30 MB.');
+                  const metadata = await sharp(buf, { limitInputPixels: MAX_IMAGE_PIXELS }).metadata();
+                  if (!metadata.width || !metadata.height || metadata.width * metadata.height > MAX_IMAGE_PIXELS) throw new Error('Resolusi gambar melewati batas aman 40 megapiksel.');
+                  const convertedJpeg = await sharp(buf, { limitInputPixels: MAX_IMAGE_PIXELS })
+                      .jpeg({ quality: 85 })
+                      .toBuffer();
+                  totalConvertedBytes += convertedJpeg.length;
+                  if (totalConvertedBytes > MAX_CONVERTED_BYTES) throw new Error('Total gambar hasil kompresi melebihi 30 MB.');
 
                   if (convertedJpeg) {
                       const meta = await sharp(convertedJpeg).metadata().catch(() => null);
@@ -157,25 +175,26 @@ const toSmallCaps = (str) => {
 
           const doc = new PDFDocument({ autoFirstPage: false });
           const chunks = [];
-
-          doc.on('data', chunk => chunks.push(chunk));
+          const pdfBufferPromise = new Promise((resolve, reject) => {
+              let totalBytes = 0;
+              doc.on('data', (chunk) => {
+                  totalBytes += chunk.length;
+                  if (totalBytes > MAX_PDF_BYTES) {
+                      doc.destroy(new Error('PDF hasil melebihi batas 40 MB.'));
+                      return;
+                  }
+                  chunks.push(chunk);
+              });
+              doc.once('end', () => resolve(Buffer.concat(chunks)));
+              doc.once('error', reject);
+          });
 
           for (const img of imageBuffers) {
-              doc.addPage({
-                  size: [img.width, img.height],
-                  margin: 0
-              });
-              doc.image(img.buffer, 0, 0, {
-                  width: img.width,
-                  height: img.height
-              });
+              doc.addPage({ size: [img.width, img.height], margin: 0 });
+              doc.image(img.buffer, 0, 0, { width: img.width, height: img.height });
           }
-
           doc.end();
-
-          const pdfBuffer = await new Promise((resolve) => {
-              doc.on('end', () => resolve(Buffer.concat(chunks)));
-          });
+          const pdfBuffer = await pdfBufferPromise;
 
           let caption = `📄 *${toSmallCaps('Berhasil Membuat Dokumen PDF')}*\n\n` +
               `• 📝 *${toSmallCaps('Nama File:')}* ${finalPdfName}\n` +

@@ -9,6 +9,12 @@
 import AdmZip from "adm-zip";
 import mime from "mime-types";
 
+const MAX_INPUT_BYTES = 20 * 1024 * 1024;
+const MAX_ENTRY_BYTES = 20 * 1024 * 1024;
+const MAX_TOTAL_UNCOMPRESSED_BYTES = 100 * 1024 * 1024;
+const MAX_ENTRIES = 500;
+const MAX_OUTPUT_BYTES = 25 * 1024 * 1024;
+
 const pluginConfig = {
   name: "zipfile",
   alias: ["zip", "cekzip"],
@@ -50,11 +56,15 @@ async function handler(m, { sock, args, command, prefix }) {
 
   await m.react("⏳").catch(() => {});
   try {
+    const declaredBytes = Number(target.msg?.fileLength ?? target.fileLength ?? target.msg?.fileSize ?? target.fileSize ?? 0);
+    if (Number.isFinite(declaredBytes) && declaredBytes > MAX_INPUT_BYTES) return m.reply("⚠️ File dibatasi maksimal 20 MB.");
     const buf = await target.download();
     if (!buf || !buf.length) {
       await m.react("❌").catch(() => {});
       return m.reply("❌ Gagal mengunduh file.");
     }
+
+    if (buf.length > MAX_INPUT_BYTES) return m.reply("⚠️ File dibatasi maksimal 20 MB.");
 
     // Mode cek/ekstrak ZIP
     if (cmd === "cekzip" || (isZipFile && !args.length)) {
@@ -65,6 +75,14 @@ async function handler(m, { sock, args, command, prefix }) {
 
       const zip = new AdmZip(buf);
       const entries = zip.getEntries().filter((e) => !e.isDirectory);
+      if (entries.length > MAX_ENTRIES) throw new Error("Arsip melebihi batas " + MAX_ENTRIES + " file.");
+      let declaredTotal = 0;
+      for (const entry of entries) {
+        const size = Number(entry.header?.size || 0);
+        if (!Number.isSafeInteger(size) || size < 0 || size > MAX_ENTRY_BYTES) throw new Error("Ada file dalam ZIP yang melebihi batas 20 MB atau memiliki ukuran tidak valid.");
+        declaredTotal += size;
+        if (declaredTotal > MAX_TOTAL_UNCOMPRESSED_BYTES) throw new Error("Total hasil ekstraksi ZIP dibatasi maksimal 100 MB.");
+      }
       if (!entries.length) {
         await m.react("❌").catch(() => {});
         return m.reply("⚠️ File ZIP ini kosong.");
@@ -74,7 +92,8 @@ async function handler(m, { sock, args, command, prefix }) {
       if (pickNum >= 1 && pickNum <= entries.length) {
         const entry = entries[pickNum - 1];
         const data = entry.getData();
-        const name = entry.name || `file_${pickNum}`;
+        if (!data || data.length > MAX_ENTRY_BYTES) throw new Error("Ukuran file hasil ekstraksi melewati batas 20 MB.");
+        const name = String(entry.name || "file_" + pickNum).replace(/\\/g, "/").split("/").pop().replace(/[<>:"|?*]/g, "_") || "file_" + pickNum;
         const mt = mime.lookup(name) || "application/octet-stream";
         await sock.sendMessage(
           m.chat,
@@ -108,12 +127,13 @@ async function handler(m, { sock, args, command, prefix }) {
 
     // Mode bungkus file ke ZIP
     const ext = mime.extension(targetMime) || (target.isImage ? "jpg" : target.isVideo ? "mp4" : target.isAudio ? "mp3" : "bin");
-    const innerName = targetName || `file_${Date.now()}.${ext}`;
+    const innerName = (targetName || `file_${Date.now()}.${ext}`).replace(/\\/g, "/").split("/").pop().replace(/[<>:"|?*]/g, "_") || `file_${Date.now()}.${ext}`;
     const zipBase = (args.join("_").replace(/[^a-zA-Z0-9_-]/g, "") || innerName.replace(/\.[^.]+$/, "")).slice(0, 40);
 
     const zip = new AdmZip();
     zip.addFile(innerName, buf);
     const outBuf = zip.toBuffer();
+    if (outBuf.length > MAX_OUTPUT_BYTES) throw new Error("Hasil ZIP melebihi batas 25 MB.");
 
     await sock.sendMessage(
       m.chat,
