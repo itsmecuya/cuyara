@@ -8,7 +8,7 @@ async function ensureCanvas() {
   const canvasModule = await tryGetCanvas()
   if (!canvasModule) throw new Error('Canvas native dependency tidak tersedia pada perangkat ini.')
   createCanvas = canvasModule.createCanvas; loadImage = canvasModule.loadImage; GlobalFonts = canvasModule.GlobalFonts
-  
+  try { GlobalFonts.registerFromPath(EMOJI_FONT, 'Noto Color Emoji') } catch (_) {}
 }
 /**
 ———–·「 Information 」·–———
@@ -22,7 +22,6 @@ import { getProfileBuffer } from '../../src/lib/core/profile-picture.js';
 import { join } from 'node:path';
 
 const EMOJI_FONT = join(process.cwd(), 'assets', 'fonts', 'NotoColorEmoji.ttf');
-try { GlobalFonts.registerFromPath(EMOJI_FONT, 'Noto Color Emoji'); } catch (_) {}
 
 // Render emoji separately so normal text never disappears when the color emoji font is used.
 const EMOJI_JSON_URL = 'https://media.githubusercontent.com/media/Ditzzx-vibecoder/entahlah/main/emoji-apple.json';
