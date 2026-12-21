@@ -10,7 +10,8 @@ import axios from "axios";
 import FormData from "form-data";
 import path from "path";
 import fs from "fs";
-import { createCanvas, loadImage, GlobalFonts } from "@napi-rs/canvas";
+import { getCanvas } from '../../src/lib/system/canvas-loader.js';
+let createCanvas, loadImage, GlobalFonts;
 
 const pluginConfig = {
   name: "fakecallios",
@@ -198,6 +199,7 @@ async function renderIosFallback(avatarBuf, name, duration) {
 }
 
 async function handler(m, { sock, text }) {
+  ({ createCanvas, loadImage, GlobalFonts } = await getCanvas());
   const raw = String(text || "").trim();
   if (!raw) {
     return m.reply(
