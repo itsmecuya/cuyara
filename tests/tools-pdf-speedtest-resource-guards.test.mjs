@@ -19,6 +19,8 @@ test('PDF conversion bounds input, page count, output size, and runtime', () => 
   assert.match(pdf, /PDF_RENDER_TIMEOUT_MS = 60_000/);
   assert.match(pdf, /MAX_PDF_PAGES \+ 1/);
   assert.match(pdf, /child\.kill\('SIGKILL'\)/);
+  assert.match(pdf, /setInterval\(\(\) =>/);
+  assert.match(pdf, /declaredPdfBytes > MAX_PDF_BYTES/);
 });
 
 test('PDF conversion cleans generated files when conversion fails', () => {
@@ -31,6 +33,7 @@ test('Speedtest runs fixed arguments without a shell and enforces a timeout', ()
   assert.match(speedtest, /shell: false/);
   assert.match(speedtest, /SPEEDTEST_TIMEOUT_MS = 30_000/);
   assert.match(speedtest, /SPEEDTEST_OUTPUT_LIMIT = 16 \* 1024/);
+  assert.match(speedtest, /totalOutputBytes > SPEEDTEST_OUTPUT_LIMIT/);
   assert.match(speedtest, /child\.kill\('SIGKILL'\)/);
   assert.doesNotMatch(speedtest, /execPromise|exec\s*\(/);
 });
