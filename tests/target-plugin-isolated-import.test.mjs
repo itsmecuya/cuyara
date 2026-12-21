@@ -34,7 +34,7 @@ for (const category of ["canvas", "tools", "maker", "sticker"]) {
         `const handler = typeof mod.handler === "function" || legacy;`,
         `const config = mod.config && typeof mod.config === "object";`,
         `if (!handler || (!config && !legacy)) { process.stderr.write(JSON.stringify({ exports: Object.keys(mod), hasConfig: !!config, legacy })); process.exit(23); }`,
-      ].join("\\n");
+      ].join("\n");
       const result = spawnSync(process.execPath, ["--input-type=module", "-e", probe], { cwd: root, encoding: "utf8", timeout: 15_000, maxBuffer: 1024 * 1024 });
       if (result.error || result.status !== 0) failures.push({ file: plugin.file, status: result.status, error: result.error?.message, stderr: (result.stderr || "").slice(0, 1500), stdout: (result.stdout || "").slice(0, 500) });
     }
