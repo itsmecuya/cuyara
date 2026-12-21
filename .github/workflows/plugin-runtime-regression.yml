@@ -66,5 +66,6 @@ jobs:
           node --test --test-force-exit
           tests/plugin-registry-regression.test.mjs
           tests/native-media-bridge.test.mjs
+          tests/native-canvas-plugin-import.test.mjs
           tests/interactive-response.test.mjs
           tests/cuyara-final-validation.test.mjs
