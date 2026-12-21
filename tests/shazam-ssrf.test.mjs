@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createPinnedLookup, isPublicAddress, resolvePublicHttpsTarget } from '../src/lib/system/safe-remote-audio.js';
 
 test('public address classifier rejects private, loopback, link-local and reserved IPs', () => {
-  for (const ip of ['127.0.0.1', '10.1.2.3', '172.16.0.1', '192.168.1.1', '169.254.1.1', '100.64.0.1', '224.0.0.1', '::1', 'fc00::1', 'fe80::1', '::ffff:192.168.1.1']) {
+  for (const ip of ['127.0.0.1', '10.1.2.3', '172.16.0.1', '192.168.1.1', '169.254.1.1', '100.64.0.1', '224.0.0.1', '::1', 'fc00::1', 'fe80::1', '::ffff:192.168.1.1', '64:ff9b::808:808', '2001:db8::1', '2001:20::1', '2002:0808:0808::1', '3fff::1']) {
     assert.equal(isPublicAddress(ip), false, ip);
   }
   assert.equal(isPublicAddress('8.8.8.8'), true);
