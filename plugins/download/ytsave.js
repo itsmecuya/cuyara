@@ -76,6 +76,11 @@ const pluginConfig = {
                       continue
                   }
                   if (!response.ok || !response.body) throw new Error(`Unduhan YouTube gagal (HTTP ${response.status}).`)
+                  const contentType = String(response.headers.get('content-type') || '').toLowerCase()
+                  if (contentType.includes('text/html') || contentType.includes('application/json')) {
+                      await response.body.cancel().catch(() => {})
+                      throw new Error('Provider YouTube mengembalikan halaman, bukan media.')
+                  }
                   const declared = Number(response.headers.get('content-length') || 0)
                   if (declared > maxBytes) { await response.body.cancel().catch(() => {}); throw new Error('Media YouTube melebihi batas ukuran.') }
                   const limiter = new Transform({
