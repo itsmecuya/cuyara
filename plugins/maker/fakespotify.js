@@ -8,7 +8,8 @@
  */
 import { ElysiaRuntime } from '../../src/lib/system/bridge.js'
 import fs from 'fs'
-import { createCanvas, loadImage, GlobalFonts } from '@napi-rs/canvas'
+import { getCanvas } from '../../src/lib/system/canvas-loader.js';
+let createCanvas, loadImage, GlobalFonts;
 
 const pluginConfig = {
     name: "fakespotify",
@@ -237,6 +238,7 @@ const pluginConfig = {
   }
 
   async function handler(m, { sock, text, reply, prefix, command }) {
+  ({ createCanvas, loadImage, GlobalFonts } = await getCanvas());
       const q = m.quoted ? m.quoted : m
       const mime = (q.msg || q).mimetype || q.mtype || ''
       let cover = null
