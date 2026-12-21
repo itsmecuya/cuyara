@@ -88,19 +88,19 @@ export async function renderNativeStickerCanvas({
  * document/page dimensions.
  */
 export async function renderNativePdfPage({
-  sourcePath,
+  pdfBytes,
   pageIndex,
   maxWidth = 1440,
   maxHeight = 1800,
 } = {}) {
-  if (typeof sourcePath !== "string" || !sourcePath.trim()) {
-    throw new TypeError("Path PDF sumber tidak valid.");
+  if (!Buffer.isBuffer(pdfBytes) || pdfBytes.length === 0 || pdfBytes.length > 20 * 1024 * 1024) {
+    throw new TypeError("Data PDF harus berupa Buffer valid maksimal 20 MB.");
   }
   if (!Number.isInteger(pageIndex) || pageIndex < 0) {
     throw new TypeError("Indeks halaman PDF tidak valid.");
   }
   return request("/pdf/render", {
-    sourcePath,
+    pdfBase64: pdfBytes.toString("base64"),
     pageIndex,
     maxWidth,
     maxHeight,
