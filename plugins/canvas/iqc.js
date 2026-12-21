@@ -66,7 +66,7 @@ async function generateNativeIQC(targetText, timeStr, options = {}) {
         throw new Error('Reaction emoji harus tepat 6 atau 7.');
     }
     const showPlusBtn = options.showPlusBtn !== false;
-    const reactionBarWidth = reactionEmojis.length === 6 ? (showPlusBtn ? 511 : 490) : (showPlusBtn ? 540 : 510);
+    const reactionBarWidth = reactionEmojis.length === 6 ? (showPlusBtn ? 511 : 440) : (showPlusBtn ? 540 : 510);
     const plusButtonX = reactionEmojis.length === 6 ? 459 : 488;
     const wrap = (value, maxChars) => {
         const output = [];
