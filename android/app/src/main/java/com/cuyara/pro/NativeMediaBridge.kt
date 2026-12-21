@@ -420,8 +420,28 @@ class NativeMediaBridge(context: Context) {
       canvas.drawColor(backgroundColor)
       if (!sourceImagePath.isNullOrBlank()) {
         val source = resolveAppFile(sourceImagePath)
-        val decoded = BitmapFactory.decodeFile(source.absolutePath)
-          ?: throw IllegalArgumentException("Gambar sumber tidak dapat dibaca.")
+        val boundsOptions = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(source.absolutePath, boundsOptions)
+        val sourceWidth = boundsOptions.outWidth
+        val sourceHeight = boundsOptions.outHeight
+        require(sourceWidth in 1..32768 && sourceHeight in 1..32768) {
+          "Dimensi gambar sumber tidak valid."
+        }
+        require(sourceWidth.toLong() * sourceHeight.toLong() <= 268_435_456L) {
+          "Gambar sumber melampaui batas 268 megapiksel."
+        }
+        val targetMax = maxOf(width, height).coerceAtMost(4096)
+        var sampleSize = 1
+        while (sourceWidth / sampleSize > targetMax || sourceHeight / sampleSize > targetMax) {
+          sampleSize *= 2
+        }
+        val decoded = BitmapFactory.decodeFile(
+          source.absolutePath,
+          BitmapFactory.Options().apply {
+            inSampleSize = sampleSize
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+          },
+        ) ?: throw IllegalArgumentException("Gambar sumber tidak dapat dibaca.")
         try {
           val destination = RectF(0f, 0f, width.toFloat(), height.toFloat())
           canvas.drawBitmap(decoded, null, destination, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
