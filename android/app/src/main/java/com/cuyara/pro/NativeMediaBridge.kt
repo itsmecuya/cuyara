@@ -557,6 +557,13 @@ class NativeMediaBridge(context: Context) {
               val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
                 alpha = layer.optInt("alpha", 255).coerceIn(0, 255)
               }
+              canvas.save()
+              if (layer.optBoolean("clipCircle", false)) {
+                val clip = Path().apply {
+                  addCircle(bounds.centerX(), bounds.centerY(), min(w, h) / 2f, Path.Direction.CW)
+                }
+                canvas.clipPath(clip)
+              }
               val destination = when (fit) {
                 "contain" -> {
                   val scale = min(w / decoded.width.toFloat(), h / decoded.height.toFloat())
@@ -582,6 +589,7 @@ class NativeMediaBridge(context: Context) {
                 }
               }
               if (destination != null) canvas.drawBitmap(decoded, null, destination, paint)
+              canvas.restore()
             } finally {
               decoded.recycle()
             }
