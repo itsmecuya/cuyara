@@ -13,7 +13,7 @@ let createCanvas = null
 let loadImage = null
 let GlobalFonts = null
 import { getRuntimeTempDir } from '../../src/lib/system/runtime-env.js'
-import { writeFile, mkdir } from 'node:fs/promises'
+import { writeFile, mkdir, readFile, unlink } from 'node:fs/promises'
 import { existsSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -232,7 +232,83 @@ function drawMainPhoto(ctx, img, zone, blurPx = MAIN_PHOTO_BLUR) {
   ctx.restore()
 }
 
+async function generateNativeIgStory(profileBuffer, mainBuffer, username, like, comment, repost, outPath) {
+  const native = await import('../../src/lib/system/native-media-bridge.js')
+  if (!native.isNativeMediaBridgeConfigured()) {
+    throw new Error('Android Native Canvas Bridge belum tersedia untuk IG Story.')
+  }
+  const tempDir = getRuntimeTempDir('tmp')
+  if (!existsSync(tempDir)) await mkdir(tempDir, { recursive: true })
+  const suffix = Date.now() + '-' + Math.random().toString(36).slice(2, 8)
+  const bgPath = join(tempDir, 'igstory-bg-' + suffix + '.png')
+  const avatarPath = join(tempDir, 'igstory-avatar-' + suffix + '.img')
+  const photoPath = join(tempDir, 'igstory-photo-' + suffix + '.img')
+  let nativeOutput = ''
+  try {
+    const bgBuffer = await download(BG_URL)
+    await Promise.all([
+      writeFile(bgPath, bgBuffer),
+      writeFile(avatarPath, profileBuffer),
+      writeFile(photoPath, mainBuffer),
+    ])
+    const usernameText = String(username || 'Someone').slice(0, 42)
+    const verifyX = Math.min(760, USERNAME_X + Math.min(usernameText.length * 20, 560) + GAP_USERNAME_VERIFY)
+    const layers = [
+      { type: 'image', path: bgPath, x: 0, y: 0, width: CANVAS_W, height: CANVAS_H, fit: 'stretch' },
+      { type: 'image', path: photoPath, x: MAIN_PHOTO_ZONE.x, y: MAIN_PHOTO_ZONE.y, width: MAIN_PHOTO_ZONE.w, height: MAIN_PHOTO_ZONE.h, fit: 'cover' },
+      { type: 'image', path: avatarPath, x: AVATAR_DRAW.x, y: AVATAR_DRAW.y, width: AVATAR_DRAW.w, height: AVATAR_DRAW.h, fit: 'cover', clipCircle: true },
+      { type: 'text', x: USERNAME_X, y: USERNAME_ZONE_Y, width: Math.max(120, verifyX - USERNAME_X - 8), height: USERNAME_ZONE_H, text: usernameText, fontSize: 38, color: ICON_COLOR, align: 'left', verticalAlign: 'center' },
+      { type: 'circle', x: verifyX, y: VERIFY_Y, width: VERIFY_SIZE, height: VERIFY_SIZE, color: VERIFY_COLOR },
+      { type: 'text', x: verifyX, y: VERIFY_Y, width: VERIFY_SIZE, height: VERIFY_SIZE, text: '✓', fontSize: 30, bold: true, color: '#ffffff', align: 'center', verticalAlign: 'center' },
+    ]
+    const countFont = 43
+    const likeTextX = DEFAULT_X.like + ICON_SIZE + GAP_ICON_TO_TEXT
+    const likeTextW = String(like).length * 24
+    const commentX = Math.max(DEFAULT_X.comment, likeTextX + likeTextW + GAP_TEXT_TO_ICON)
+    const commentTextX = commentX + ICON_SIZE + GAP_ICON_TO_TEXT
+    const commentTextW = String(comment).length * 24
+    const repostX = Math.max(DEFAULT_X.repost, commentTextX + commentTextW + GAP_TEXT_TO_ICON)
+    const repostTextX = repostX + ICON_SIZE + GAP_ICON_TO_TEXT
+    const repostTextW = String(repost).length * 24
+    const shareX = Math.max(DEFAULT_X.share, repostTextX + repostTextW + GAP_TEXT_TO_ICON)
+    const iconItems = [
+      [DEFAULT_X.like, '♥'],
+      [commentX, '▢'],
+      [repostX, '↻'],
+      [shareX, '➤'],
+      [DEFAULT_X.save, '▣'],
+    ]
+    iconItems.forEach(([x, glyph]) => layers.push({
+      type: 'text', x, y: ICON_Y - 8, width: ICON_SIZE, height: ICON_SIZE,
+      text: glyph, fontSize: 66, color: ICON_COLOR, align: 'center', verticalAlign: 'center',
+    }))
+    const counts = [
+      [likeTextX, like],
+      [commentTextX, comment],
+      [repostTextX, repost],
+    ]
+    counts.forEach(([x, value]) => layers.push({
+      type: 'text', x, y: COUNT_ZONE_Y, width: 120, height: COUNT_ZONE_H,
+      text: String(value), fontSize: countFont, color: ICON_COLOR, align: 'left', verticalAlign: 'center',
+    }))
+    nativeOutput = await native.renderNativeCanvasScene({
+      width: CANVAS_W,
+      height: CANVAS_H,
+      backgroundColor: 0,
+      layers,
+    })
+    await writeFile(outPath, await readFile(nativeOutput))
+    return outPath
+  } finally {
+    for (const file of [bgPath, avatarPath, photoPath, nativeOutput]) {
+      if (file) await unlink(file).catch(() => {})
+    }
+  }
+}
+
 async function generateIgStory(profileBuffer, mainBuffer, username, like, comment, repost, outPath) {
+  const canvasModule = await tryGetCanvas()
+  if (!canvasModule) return generateNativeIgStory(profileBuffer, mainBuffer, username, like, comment, repost, outPath)
   const icons = await setupEnv()
 
   const bgImg = await loadImage(bgImgBuffer)
