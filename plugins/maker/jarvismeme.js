@@ -9,7 +9,16 @@
 import axios from "axios";
 import path from "path";
 import fs from "fs";
-import { createCanvas, loadImage, GlobalFonts } from "@napi-rs/canvas";
+import { tryGetCanvas } from '../../src/lib/system/canvas-loader.js'
+let createCanvas = null
+let loadImage = null
+let GlobalFonts = null
+async function ensureCanvas() {
+  if (createCanvas) return
+  const canvasModule = await tryGetCanvas()
+  if (!canvasModule) throw new Error('Canvas native dependency tidak tersedia pada perangkat ini.')
+  createCanvas = canvasModule.createCanvas; loadImage = canvasModule.loadImage; GlobalFonts = canvasModule.GlobalFonts
+}
 
 const pluginConfig = {
   name: "jarvismeme",
@@ -162,6 +171,7 @@ async function renderJarvisMeme(caption, customBuffer = null) {
 }
 
 async function handler(m, { sock, text }) {
+  await ensureCanvas()
   const raw = String(text || m.quoted?.text || "").trim();
   if (!raw) {
     return m.reply(
