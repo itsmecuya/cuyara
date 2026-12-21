@@ -66,9 +66,9 @@ async function handler(m, { conn, args, usedPrefix, command }) {
   try { input = new URL(args[0]) } catch { throw 'Url Tidak Valid!' }
   if (input.protocol !== 'https:' || input.hostname !== 'github.com' || input.username || input.password) throw 'Url Tidak Valid!'
 
-  const match = input.pathname.match(/^\/([^/]+)\/([^/]+)\/?/)
-  if (!match) throw 'Url Tidak Valid!'
-  const [, user, rawRepo] = match
+  const segments = input.pathname.split('/').filter(Boolean)
+  if (segments.length < 2) throw 'Url Tidak Valid!'
+  const [user, rawRepo] = segments
   const repo = rawRepo.replace(/\.git$/i, '')
   if (!/^[A-Za-z0-9_.-]{1,100}$/.test(user) || !/^[A-Za-z0-9_.-]{1,100}$/.test(repo)) throw 'Url Tidak Valid!'
 
