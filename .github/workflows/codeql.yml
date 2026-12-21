@@ -15,7 +15,7 @@ on:
   push:
     branches: [ "main" ]
   pull_request:
-    branches: [ "main" ]
+    branches: [ "main", "fix/pdf-bridge-test-syntax-ci", "fix/android-media-ffmpeg9-sticker-alpha" ]
   schedule:
     - cron: '37 5 * * 4'
 
