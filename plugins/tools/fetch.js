@@ -36,7 +36,8 @@ const pluginConfig = {
       if (!/^https?:$/.test(url.protocol) || url.username || url.password) {
           throw new Error('Hanya URL http / https publik tanpa kredensial yang didukung.')
       }
-      const host = url.hostname.replace(/^\\[|\\]$/g, '').toLowerCase()
+      const rawHost = url.hostname.toLowerCase()
+      const host = rawHost.startsWith('[') && rawHost.endsWith(']') ? rawHost.slice(1, -1) : rawHost
       if (!host || host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local')) {
           throw new Error('Alamat itu tidak diizinkan (jaringan internal).')
       }
