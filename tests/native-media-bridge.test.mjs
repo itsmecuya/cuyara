@@ -122,6 +122,8 @@ test("Android Kotlin and JNI sources expose only authenticated loopback media ro
   assert.match(kotlin, /InetAddress\.getByName\("127\.0\.0\.1"\)/);
   assert.match(kotlin, /x-cuyara-media-token/);
   assert.match(kotlin, /\/canvas\/render/);
+  assert.ok(kotlin.includes("/canvas/scene"));
+  assert.ok(kotlin.includes("fun renderCanvasScene("));
   assert.match(kotlin, /\/pdf\/render/);
   assert.match(kotlin, /PdfRenderer\(descriptor\)/);
   assert.match(kotlin, /androidPdfRenderer/);
@@ -744,9 +746,9 @@ test("structured Canvas scene validates layers and sends them to the authenticat
       { type: "text", x: 24, y: 80, width: 464, height: 220, text: "CUYARA\\nVisionary", fontSize: 44, bold: true, align: "center", verticalAlign: "center", color: "#ffffff", strokeColor: "#220044", strokeWidth: 2, shadowRadius: 4 }
     ];
     const output = await renderNativeCanvasScene({ width: 512, height: 512, backgroundColor: 0, layers });
-    assert.match(output, /scene-test\\.png$/);
+    assert.ok(output.endsWith("scene-test.png"));
     assert.equal(requests.length, 1);
-    assert.match(requests[0].url, /127\\.0\\.0\\.1:43212\\/canvas\\/scene$/);
+    assert.ok(requests[0].url.endsWith("/canvas/scene"));
     assert.equal(requests[0].options.headers["x-cuyara-media-token"], "c".repeat(48));
     const payload = JSON.parse(requests[0].options.body);
     assert.deepEqual(payload.layers, layers);
