@@ -11,6 +11,8 @@ import fs from 'fs'
 import path from 'path'
 import crypto from 'crypto'
 import axios from 'axios'
+import { Agent } from 'undici'
+import { resolvePublicHttpsTarget, createPinnedLookup } from '../../src/lib/system/safe-remote-audio.js'
 
 const pluginConfig = {
     name: "spotifymp3",
@@ -197,19 +199,57 @@ const pluginConfig = {
       return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`
   }
 
-  async function fetchBuffer(url, kind = 'audio') {
-      const res = await axios.get(url, {
-          responseType: 'arraybuffer',
-          timeout: 120000,
-          maxContentLength: 100 * 1024 * 1024,
-          maxBodyLength: 100 * 1024 * 1024,
-          headers: { 'User-Agent': headers['User-Agent'] }
-      })
-      const type = String(res.headers['content-type'] || '').toLowerCase()
-      if (kind === 'audio' && (type.includes('text/html') || type.includes('application/json'))) {
-          throw new Error('URL download tidak mengembalikan audio')
+  async function fetchBuffer(rawUrl, kind = 'audio') {
+      let current
+      try { current = new URL(rawUrl) } catch { throw new Error('URL media Spotify tidak valid.') }
+      const maxBytes = kind === 'audio' ? CACHE_MAX_ITEM : 10 * 1024 * 1024
+      const signal = AbortSignal.timeout(120000)
+      const chunks = []
+      let received = 0
+      const maxRedirects = 3
+      for (let redirects = 0; redirects <= maxRedirects; redirects++) {
+          const { hostname, addresses } = await resolvePublicHttpsTarget(current.toString())
+          const dispatcher = new Agent({ connect: { lookup: createPinnedLookup(hostname, addresses) } })
+          try {
+              const res = await fetch(current, {
+                  dispatcher, redirect: 'manual', signal,
+                  headers: { 'user-agent': headers['User-Agent'] }
+              })
+              if ([301, 302, 303, 307, 308].includes(res.status)) {
+                  const location = res.headers.get('location')
+                  await res.body?.cancel().catch(() => {})
+                  if (!location || redirects === maxRedirects) throw new Error('Redirect media Spotify melebihi batas.')
+                  current = new URL(location, current)
+                  continue
+              }
+              if (!res.ok || !res.body) throw new Error(`Unduhan media Spotify gagal (HTTP ${res.status}).`)
+              const type = String(res.headers.get('content-type') || '').toLowerCase()
+              if (kind === 'audio' && (type.includes('text/html') || type.includes('application/json'))) {
+                  await res.body.cancel().catch(() => {})
+                  throw new Error('URL download tidak mengembalikan audio.')
+              }
+              if (kind === 'image' && !type.startsWith('image/')) {
+                  await res.body.cancel().catch(() => {})
+                  throw new Error('URL cover tidak mengembalikan gambar.')
+              }
+              const declared = Number(res.headers.get('content-length') || 0)
+              if (declared > maxBytes) {
+                  await res.body.cancel().catch(() => {})
+                  throw new Error('Ukuran media Spotify melebihi batas.')
+              }
+              for await (const chunk of res.body) {
+                  const buffer = Buffer.from(chunk)
+                  received += buffer.length
+                  if (received > maxBytes) throw new Error('Ukuran media Spotify melebihi batas.')
+                  chunks.push(buffer)
+              }
+              if (!received) throw new Error('Media Spotify kosong.')
+              return Buffer.concat(chunks, received)
+          } finally {
+              await dispatcher.close().catch(() => {})
+          }
       }
-      return Buffer.from(res.data)
+      throw new Error('Redirect media Spotify tidak valid.')
   }
 
   const react = (sock, m, text) => sock.sendMessage(m.chat, { react: { text, key: m.key } }).catch(() => null)
