@@ -34,7 +34,7 @@ jobs:
   plugin-runtime:
     name: Plugin discovery, availability & command routing
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -71,4 +71,4 @@ jobs:
           tests/native-canvas-plugin-import.test.mjs
           tests/interactive-response.test.mjs
           tests/session-persistence.test.mjs
-          tests/cuyara-final-validation.test.mjs
+          tests/cuyara-final-validation.test.mjs\n          tests/full-plugin-inventory-audit.test.mjs
