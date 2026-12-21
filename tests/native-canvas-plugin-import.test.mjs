@@ -32,6 +32,7 @@ test("canvas-dependent category plugins remain importable without native canvas 
       import("../plugins/canvas/vos.js?native-canvas-smoke"),
       import("../plugins/canvas/vosv2.js?native-canvas-smoke"),
       import("../plugins/maker/angelnick.js?native-canvas-smoke"),
+      import("../plugins/maker/fakeijazah.js?native-canvas-smoke"),
       import("../plugins/maker/igstorypost.js?native-canvas-smoke"),
       import("../plugins/maker/iqc.js?native-canvas-smoke"),
     ]);
