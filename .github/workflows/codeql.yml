@@ -63,6 +63,53 @@ jobs:
     - name: Checkout repository
       uses: actions/checkout@v7
 
+    # Android Gradle fails closed when its native media dependency is absent.
+    # Provision the verified AAR before CodeQL's Kotlin autobuild.
+    - name: Resolve FFmpegKitNext artifact for Kotlin analysis
+      if: ${{ matrix.language == 'java-kotlin' }}
+      id: ffmpegkitnext
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: |
+        ARTIFACTS="$(gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts?per_page=100")"
+        RUN_ID="$(jq -r '
+          [.artifacts[]
+            | select(.name == "ffmpeg-kit-next-android-maven-arm64-v9.0.0")
+            | select(.expired == false)]
+          | sort_by(.created_at)
+          | last
+          | .workflow_run.id // empty
+        ' <<< "$ARTIFACTS")"
+        if [[ -z "$RUN_ID" ]]; then
+          FALLBACK_RUN_ID="50699739564"
+          FALLBACK_ARTIFACTS="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${FALLBACK_RUN_ID}/artifacts")"
+          if jq -e '.artifacts[] | select(.name == "ffmpeg-kit-next-android-maven-arm64-v9.0.0" and .expired == false)' <<< "$FALLBACK_ARTIFACTS" >/dev/null; then
+            RUN_ID="$FALLBACK_RUN_ID"
+          fi
+        fi
+        if [[ -z "$RUN_ID" ]]; then
+          echo "::error::CodeQL Kotlin autobuild requires a verified FFmpegKitNext AAR artifact."
+          exit 1
+        fi
+        echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
+
+    - name: Download FFmpegKitNext for Kotlin CodeQL autobuild
+      if: ${{ matrix.language == 'java-kotlin' }}
+      uses: actions/download-artifact@v4
+      with:
+        name: ffmpeg-kit-next-android-maven-arm64-v9.0.0
+        path: android/ffmpegkitnext-maven
+        run-id: ${{ steps.ffmpegkitnext.outputs.run_id }}
+        github-token: ${{ secrets.GITHUB_TOKEN }}
+
+    - name: Verify FFmpegKitNext for Kotlin CodeQL autobuild
+      if: ${{ matrix.language == 'java-kotlin' }}
+      run: |
+        AAR="android/ffmpegkitnext-maven/com/arthenica/ffmpeg-kit-next/9.0.0/ffmpeg-kit-next-9.0.0.aar"
+        POM="android/ffmpegkitnext-maven/com/arthenica/ffmpeg-kit-next/9.0.0/ffmpeg-kit-next-9.0.0.pom"
+        test -s "$AAR" || { echo "::error::FFmpegKitNext AAR missing before CodeQL autobuild."; exit 1; }
+        test -s "$POM" || { echo "::error::FFmpegKitNext POM missing before CodeQL autobuild."; exit 1; }
+
     # Add any setup steps before running the `github/codeql-action/init` action.
     # This includes steps like installing compilers or runtimes (`actions/setup-node`
     # or others). This is typically only required for manual builds.

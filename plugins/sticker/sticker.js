@@ -124,8 +124,12 @@ const te = ElysiaRuntime.te;
   }
 
   async function handler(m, { sock, config: botConfig }) {
-      const isImage = m.isImage || (m.quoted && m.quoted.type === 'imageMessage')
-      const isVideo = m.isVideo || (m.quoted && m.quoted.type === 'videoMessage')
+      const quotedMime = String(m.quoted?.mimetype || m.quoted?.msg?.mimetype || '').toLowerCase()
+      const quotedType = String(m.quoted?.type || m.quoted?.mtype || '')
+      const quotedImage = Boolean(m.quoted?.isImage || quotedType === 'imageMessage' || quotedMime.startsWith('image/'))
+      const quotedVideo = Boolean(m.quoted?.isVideo || quotedType === 'videoMessage' || quotedMime.startsWith('video/'))
+      const isImage = Boolean(m.isImage || quotedImage)
+      const isVideo = Boolean(m.isVideo || quotedVideo)
 
       if (!isImage && !isVideo) {
           await m.reply(
@@ -152,9 +156,11 @@ const te = ElysiaRuntime.te;
 
       try {
           let buffer
-          if (m.quoted && m.quoted.isMedia) {
+          if (m.quoted && (m.quoted.isMedia || quotedImage || quotedVideo)) {
+              if (typeof m.quoted.download !== 'function') throw new Error('Media yang di-reply tidak menyediakan fungsi download.')
               buffer = await m.quoted.download()
-          } else if (m.isMedia) {
+          } else if (m.isMedia || m.isImage || m.isVideo) {
+              if (typeof m.download !== 'function') throw new Error('Pesan media tidak menyediakan fungsi download.')
               buffer = await m.download()
           }
 

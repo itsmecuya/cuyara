@@ -26,15 +26,18 @@ async function withImageTempFiles(inputBuffer, operation) {
   }
 }
 
-export async function processImageWithFfmpeg(inputBuffer, argumentsList, { timeoutMs = 120000, format = "jpg" } = {}) {
+export async function processImageWithFfmpeg(inputBuffer, argumentsList, { timeoutMs = 120000, format = "jpg", inputArgs = [] } = {}) {
   if (!Array.isArray(argumentsList) || argumentsList.some((arg) => typeof arg !== "string")) {
     throw new TypeError("Argumen image processor harus berupa array string.");
+  }
+  if (!Array.isArray(inputArgs) || inputArgs.some((arg) => typeof arg !== "string")) {
+    throw new TypeError("Input options image processor harus berupa array string.");
   }
   return withImageTempFiles(inputBuffer, async ({ inputPath, outputPath: defaultOutputPath }) => {
     const outputPath = path.join(path.dirname(defaultOutputPath), "output." + (format === "png" ? "png" : format === "webp" ? "webp" : "jpg"));
     await runFfmpeg([
       "-y", "-hide_banner", "-loglevel", "error",
-      "-i", inputPath, ...argumentsList, "-map_metadata", "-1",
+      ...inputArgs, "-i", inputPath, ...argumentsList, "-map_metadata", "-1",
       "-frames:v", "1", outputPath
     ], { timeoutMs });
     const result = await fs.readFile(outputPath);
@@ -43,12 +46,16 @@ export async function processImageWithFfmpeg(inputBuffer, argumentsList, { timeo
   });
 }
 
-export async function probeImageWithFfmpeg(inputBuffer) {
+export async function probeImageWithFfmpeg(inputBuffer, { maxPixels = 0 } = {}) {
+  if (!Number.isFinite(maxPixels) || maxPixels < 0) {
+    throw new TypeError("Batas piksel gambar tidak valid.");
+  }
   return withImageTempFiles(inputBuffer, async ({ inputPath }) => {
     let diagnostic = "";
+    const inputArgs = maxPixels > 0 ? ["-max_pixels", String(Math.floor(maxPixels))] : [];
     try {
       const result = await runFfmpeg([
-        "-hide_banner", "-i", inputPath, "-frames:v", "1", "-f", "null", "-"
+        "-hide_banner", ...inputArgs, "-i", inputPath, "-frames:v", "1", "-f", "null", "-"
       ], { timeoutMs: 60000, maxBuffer: 10 * 1024 * 1024 });
       diagnostic = String(result.stderr || result.stdout || "");
     } catch (error) {

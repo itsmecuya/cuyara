@@ -6,7 +6,7 @@
 ✧ channel: https://whatsapp.com/channel/0029Vb9lh6PC6Zvq7Mq3H40d
 ————–· 「 YT : @ITSME-CUYA 」·–————
  */
-import { ElysiaRuntime } from '../../src/lib/system/bridge.js'
+import QRCode from 'qrcode'
 
 const pluginConfig = {
     name: "qrcode",
@@ -25,15 +25,24 @@ const pluginConfig = {
 }
 
   async function handler(m, { sock, text, reply, example }) {
-      if (!text) return example('<teks>')
+      const value = String(text || '').trim()
+      if (!value) return example('<teks>')
+      if (value.length > 4096) return reply('❌ Teks QR terlalu panjang. Maksimal 4.096 karakter.')
 
       try {
+          const qrBuffer = await QRCode.toBuffer(value, {
+              type: 'png',
+              errorCorrectionLevel: 'M',
+              margin: 2,
+              width: 512,
+          })
           await sock.sendMessage(m.chat, {
-              image: { url: `https://quickchart.io/qr?text=${encodeURIComponent(text)}` },
+              image: qrBuffer,
+              mimetype: 'image/png',
               caption: '¯\\_(ツ)_/¯'
           }, { quoted: m })
       } catch (e) {
-          reply('Gagal membuat QR code.')
+          return reply(`Gagal membuat QR code: ${e?.message || e}`)
       }
   }
 

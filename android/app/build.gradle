@@ -125,9 +125,12 @@ android {
 
 dependencies {
   def ffmpegKitNextAar = file("../ffmpegkitnext-maven/com/arthenica/ffmpeg-kit-next/9.0.0/ffmpeg-kit-next-9.0.0.aar")
-  if (ffmpegKitNextAar.exists()) {
-    implementation("com.arthenica:ffmpeg-kit-next:9.0.0")
+  if (!ffmpegKitNextAar.exists() || ffmpegKitNextAar.length() == 0) {
+    throw new GradleException(
+      "CUYARA Pro: FFmpegKitNext AAR wajib tersedia di ${ffmpegKitNextAar.path}. Jalankan workflow build-ffmpegkitnext-android dan pastikan artifact terunduh sebelum build Android."
+    )
   }
+  implementation("com.arthenica:ffmpeg-kit-next:9.0.0")
   implementation("androidx.core:core-ktx:1.15.0")
   implementation("androidx.appcompat:appcompat:1.7.0")
   implementation("androidx.activity:activity-ktx:1.9.3")

@@ -26,6 +26,10 @@ test("full plugin scan registers every valid JavaScript module with a callable c
     commandCollisions: diagnostics.commandCollisions.length,
     aliasCollisions: diagnostics.aliasCollisions.length,
   }));
+  console.log("PLUGIN_COLLISION_DETAILS " + JSON.stringify({
+    commandCollisions: diagnostics.commandCollisions,
+    aliasCollisions: diagnostics.aliasCollisions,
+  }));
 
   assert.ok(loaded >= 1200, `Expected at least 1200 registered plugins, got ${loaded}`);
   assert.equal(plugins.length, loaded);
@@ -36,6 +40,20 @@ test("full plugin scan registers every valid JavaScript module with a callable c
     0,
     `All plugin JavaScript files must load; failures: ${JSON.stringify(diagnostics.failedFiles)}`,
   );
+
+  for (const collision of diagnostics.aliasCollisions) {
+    assert.ok(collision.fallbackAlias, `Alias collision must receive a fallback route: ${JSON.stringify(collision)}`);
+    const shadowed = plugins.find((plugin) => plugin.filePath === collision.shadowed);
+    assert.ok(shadowed, `Shadowed plugin must remain registered: ${collision.shadowed}`);
+    assert.equal(pluginStore.aliases.get(collision.fallbackAlias), shadowed);
+    assert.equal(getPlugin(collision.fallbackAlias), shadowed);
+  }
+
+  assert.ok(getPlugin("fetch")?.filePath?.endsWith("/plugins/tools/fetch.js"));
+  assert.ok(getPlugin("checkban")?.filePath?.endsWith("/plugins/tools/checkban.js"));
+  assert.ok(getPlugin("checkbaninternal")?.filePath?.endsWith("/plugins/owner/checkban.js"));
+  assert.ok(getPlugin("sensorpixel")?.filePath?.endsWith("/plugins/tools/sensor.js"));
+  assert.ok(getPlugin("pixelate")?.filePath?.endsWith("/plugins/canvas/topixel.js"));
 
   for (const plugin of plugins) {
     const command = plugin?.config?.runtimeCommand;

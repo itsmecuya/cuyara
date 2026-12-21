@@ -9,6 +9,7 @@
 import { ElysiaRuntime } from '../../src/lib/system/bridge.js'
 const elysiaGlobal = ElysiaRuntime.elysiaGlobal;
 import { downloadMediaMessage } from '@rexxhayanasi/elaina-baileys'
+import { processImageWithFfmpeg, probeImageWithFfmpeg } from '../../src/lib/system/image-processor.js'
 
 const MAX_IMAGES = 10;
 const MAX_IMAGE_BYTES = 12 * 1024 * 1024;
@@ -34,7 +35,7 @@ const pluginConfig = {
 }
 
   const PDFDocument = (__m => __m.default ?? __m)((await import('pdfkit')))
-  const sharp = (__m => __m.default ?? __m)((await import('sharp')))
+  // Image normalization uses the shared FFmpegKitNext bridge on Android.
 const toSmallCaps = (str) => {
       const smallCapsMap = {
           a: 'ᴀ', b: 'ʙ', c: 'ᴄ', d: 'ᴅ', e: 'ᴇ', f: 'ғ', g: 'ɢ', h: 'ʜ', i: 'ɪ',
@@ -147,22 +148,23 @@ const toSmallCaps = (str) => {
                   if (buf.length > MAX_IMAGE_BYTES) throw new Error('Setiap gambar dibatasi maksimal 12 MB.');
                   totalInputBytes += buf.length;
                   if (totalInputBytes > MAX_TOTAL_IMAGE_BYTES) throw new Error('Total ukuran gambar dibatasi maksimal 30 MB.');
-                  const metadata = await sharp(buf, { limitInputPixels: MAX_IMAGE_PIXELS }).metadata();
-                  if (!metadata.width || !metadata.height || metadata.width * metadata.height > MAX_IMAGE_PIXELS) throw new Error('Resolusi gambar melewati batas aman 40 megapiksel.');
-                  const convertedJpeg = await sharp(buf, { limitInputPixels: MAX_IMAGE_PIXELS })
-                      .jpeg({ quality: 85 })
-                      .toBuffer();
-                  totalConvertedBytes += convertedJpeg.length;
-                  if (totalConvertedBytes > MAX_CONVERTED_BYTES) throw new Error('Total gambar hasil kompresi melebihi 30 MB.');
-
-                  if (convertedJpeg) {
-                      const meta = await sharp(convertedJpeg).metadata().catch(() => null);
-                      imageBuffers.push({
-                          buffer: convertedJpeg,
-                          width: meta?.width || 595.28,
-                          height: meta?.height || 841.89
-                      });
+                  const metadata = await probeImageWithFfmpeg(buf, { maxPixels: MAX_IMAGE_PIXELS });
+                  if (!metadata.width || !metadata.height || metadata.width * metadata.height > MAX_IMAGE_PIXELS) {
+                      throw new Error('Resolusi gambar melewati batas aman 40 megapiksel.');
                   }
+                  // PDFKit supports PNG directly; retaining alpha avoids black backgrounds.
+                  const convertedPng = await processImageWithFfmpeg(
+                      buf,
+                      ["-compression_level", "6"],
+                      { format: "png", inputArgs: ["-max_pixels", String(MAX_IMAGE_PIXELS)] },
+                  );
+                  totalConvertedBytes += convertedPng.length;
+                  if (totalConvertedBytes > MAX_CONVERTED_BYTES) throw new Error('Total gambar hasil normalisasi melebihi 30 MB.');
+                  imageBuffers.push({
+                      buffer: convertedPng,
+                      width: metadata.width,
+                      height: metadata.height
+                  });
               }
           }
 

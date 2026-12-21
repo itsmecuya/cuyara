@@ -13,8 +13,8 @@ import { isIP } from 'node:net'
 import { createPinnedLookup, isPublicAddress } from '../../src/lib/system/safe-remote-audio.js'
 
 const pluginConfig = {
-    name: "get",
-    alias: ["fetch"],
+    name: "fetch",
+    alias: ["geturl", "urlfetch", "fetchfile"],
     category: "tools",
     description: "Fitur tools get",
     usage: ".get",

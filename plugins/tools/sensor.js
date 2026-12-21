@@ -10,7 +10,7 @@ import { processImageWithFfmpeg, probeImageWithFfmpeg } from "../../src/lib/syst
 
 const pluginConfig = {
   name: "sensor",
-  alias: ["blurimg", "pixelate"],
+  alias: ["blurimg", "sensorpixel"],
   category: "tools",
   description: "Blur atau pikselasi (sensor) foto sensitif secara instan (100% lokal)",
   usage: ".sensor [blur|pixel] [level 5-50] (reply/kirim foto)",

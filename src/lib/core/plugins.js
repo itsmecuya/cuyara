@@ -365,6 +365,7 @@ function registerPlugin(plugin) {
   if (!primaryName) {
     return false;
   }
+  const categoryLower = String(category || defaultConfig.category).toLowerCase();
 
   plugin.config.runtimeCommand = primaryName;
   pluginStore.all.add(plugin);
@@ -386,21 +387,44 @@ function registerPlugin(plugin) {
   for (const a of aliases) {
     const existing = pluginStore.aliases.get(a);
     if (existing && existing !== plugin) {
-      pluginLoadDiagnostics.aliasCollisions.push({
+      const stem = path
+        .basename(plugin.filePath || primaryName, path.extname(plugin.filePath || ""))
+        .toLowerCase()
+        .replace(/[^a-z0-9_-]+/g, "-");
+      const candidates = [categoryLower + "_" + a, categoryLower + "_" + stem + "_" + a];
+      let fallbackAlias = candidates.find((candidate) =>
+        candidate && !pluginStore.aliases.has(candidate) && !pluginStore.commands.has(candidate)
+      );
+      if (!fallbackAlias) {
+        const base = categoryLower + "_" + (stem || "plugin") + "_" + a;
+        for (let suffix = 2; suffix < 10000; suffix++) {
+          const candidate = base + "_" + suffix;
+          if (!pluginStore.aliases.has(candidate) && !pluginStore.commands.has(candidate)) {
+            fallbackAlias = candidate;
+            break;
+          }
+        }
+      }
+      const collision = {
         alias: a,
         kept: existing?.filePath || existing?.config?.name || String(existing),
         shadowed: plugin.filePath || primaryName,
-      });
+      };
+      if (fallbackAlias) {
+        pluginStore.aliases.set(fallbackAlias, plugin);
+        plugin.config.alias = [...normalizePluginAliases(plugin.config.alias), fallbackAlias];
+        collision.fallbackAlias = fallbackAlias;
+        collision.status = "registered_with_namespaced_alias";
+      } else {
+        collision.status = "fallback_alias_collision";
+      }
+      pluginLoadDiagnostics.aliasCollisions.push(collision);
       continue;
     }
     // Keep alias ownership attached to the actual plugin object. This is
     // essential when a different plugin already owns the same primary name.
     pluginStore.aliases.set(a, plugin);
   }
-
-  const categoryLower = String(
-    category || defaultConfig.category,
-  ).toLowerCase();
 
   // If a real plugin loses a duplicate command-name collision, expose it via
   // a deterministic file-based command so it remains independently callable.
