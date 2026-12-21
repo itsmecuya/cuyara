@@ -131,7 +131,9 @@ test("Phase 3: Android Gradle project satisfies com.cuyara.pro, security, lifecy
 
   const manifest = read("android/app/src/main/AndroidManifest.xml");
   assert.match(manifest, /android:usesCleartextTraffic="false"/);
-  assert.match(manifest, /android:foregroundServiceType="dataSync"/);
+  assert.match(manifest, /android:foregroundServiceType="dataSync\|specialUse"/);
+  assert.match(manifest, /FOREGROUND_SERVICE_SPECIAL_USE/);
+  assert.match(manifest, /PROPERTY_SPECIAL_USE_FGS_SUBTYPE/);
   assert.match(manifest, /network_security_config/);
 
   const netCfg = read("android/app/src/main/res/xml/network_security_config.xml");
