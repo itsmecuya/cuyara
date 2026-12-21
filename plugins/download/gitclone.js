@@ -61,7 +61,7 @@ async function requestGitHub(url, method = 'GET') {
 }
 
 async function handler(m, { conn, args, usedPrefix, command }) {
-  if (!args[0]) throw \`Example user \${usedPrefix}\${command} https://github.com/ImYanXiao/Elaina-MultiDevice\`
+  if (!args[0]) throw `Example user ${usedPrefix}${command} https://github.com/ImYanXiao/Elaina-MultiDevice`
   let input
   try { input = new URL(args[0]) } catch { throw 'Url Tidak Valid!' }
   if (input.protocol !== 'https:' || input.hostname !== 'github.com' || input.username || input.password) throw 'Url Tidak Valid!'
@@ -72,27 +72,27 @@ async function handler(m, { conn, args, usedPrefix, command }) {
   const repo = rawRepo.replace(/\.git$/i, '')
   if (!/^[A-Za-z0-9_.-]{1,100}$/.test(user) || !/^[A-Za-z0-9_.-]{1,100}$/.test(repo)) throw 'Url Tidak Valid!'
 
-  const url = \`https://api.github.com/repos/\${encodeURIComponent(user)}/\${encodeURIComponent(repo)}/zipball\`
+  const url = `https://api.github.com/repos/${encodeURIComponent(user)}/${encodeURIComponent(repo)}/zipball`
   let tmpPath
   try {
     const { response: head, url: finalUrl } = await requestGitHub(url, 'HEAD')
     const disposition = head.headers.get('content-disposition')
     if (!head.ok || !disposition) throw new Error('Repo tidak ditemukan atau bersifat private!')
-    const rawFilename = disposition.match(/filename="?([^";]+)"?/i)?.[1] || \`\${repo}.zip\`
+    const rawFilename = disposition.match(/filename="?([^";]+)"?/i)?.[1] || `${repo}.zip`
     const filename = path.basename(rawFilename).replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 160) || 'repository.zip'
     const declared = Number(head.headers.get('content-length') || 0)
     if (Number.isFinite(declared) && declared > MAX_ARCHIVE_BYTES) throw new Error('Arsip repository melebihi batas 100 MB.')
 
     await m.reply('D o w n l o a d i n g. . .')
     const { response } = await requestGitHub(finalUrl.toString(), 'GET')
-    if (!response.ok || !response.body) throw new Error(\`Gagal mengunduh arsip GitHub (HTTP \${response.status}).\`)
+    if (!response.ok || !response.body) throw new Error(`Gagal mengunduh arsip GitHub (HTTP ${response.status}).`)
     const contentLength = Number(response.headers.get('content-length') || 0)
     if (Number.isFinite(contentLength) && contentLength > MAX_ARCHIVE_BYTES) {
       await response.body.cancel().catch(() => {})
       throw new Error('Arsip repository melebihi batas 100 MB.')
     }
 
-    tmpPath = path.join(tmpdir(), \`cuyara-gitclone-\${randomUUID()}.zip\`)
+    tmpPath = path.join(tmpdir(), `cuyara-gitclone-${randomUUID()}.zip`)
     let received = 0
     const limiter = new Transform({
       transform(chunk, encoding, callback) {
