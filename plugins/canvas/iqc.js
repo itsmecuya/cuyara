@@ -66,6 +66,8 @@ async function generateNativeIQC(targetText, timeStr, options = {}) {
         throw new Error('Reaction emoji harus tepat 6 atau 7.');
     }
     const showPlusBtn = options.showPlusBtn !== false;
+    const reactionBarWidth = reactionEmojis.length === 6 ? (showPlusBtn ? 511 : 490) : (showPlusBtn ? 540 : 510);
+    const plusButtonX = reactionEmojis.length === 6 ? 459 : 488;
     const wrap = (value, maxChars) => {
         const output = [];
         let line = '';
@@ -88,7 +90,7 @@ async function generateNativeIQC(targetText, timeStr, options = {}) {
     const bubbleY = Math.max(120, menuY - bubbleHeight - 10);
     const layers = [
         { type: 'rect', x: 0, y: 0, width, height, color: '#0d0d0d' },
-        { type: 'roundrect', x: 20, y: bubbleY - 88, width: reactionEmojis.length === 6 ? (showPlusBtn ? 511 : 490) : 530, height: 80, radius: 40, color: '#272b2a' },
+        { type: 'roundrect', x: 20, y: bubbleY - 88, width: reactionBarWidth, height: 80, radius: 40, color: '#272b2a' },
     ];
     reactionEmojis.forEach((emoji, index) => {
         layers.push({
@@ -98,8 +100,8 @@ async function generateNativeIQC(targetText, timeStr, options = {}) {
         });
     });
     if (showPlusBtn) {
-        layers.push({ type: 'circle', x: 20 + (reactionEmojis.length === 6 ? 20 + 6 * 70 : 20 + 6 * 70) - 1, y: bubbleY - 74, width: 52, height: 52, color: '#4a4e4d' });
-        layers.push({ type: 'text', x: 20 + 20 + 6 * 70 - 1, y: bubbleY - 88, width: 52, height: 80, text: '+', fontSize: 38, bold: true, align: 'center', verticalAlign: 'center', color: '#c0c0c0' });
+        layers.push({ type: 'circle', x: plusButtonX, y: bubbleY - 74, width: 52, height: 52, color: '#4a4e4d' });
+        layers.push({ type: 'text', x: plusButtonX, y: bubbleY - 88, width: 52, height: 80, text: '+', fontSize: 38, bold: true, align: 'center', verticalAlign: 'center', color: '#c0c0c0' });
     }
     layers.push(
         { type: 'roundrect', x: bubbleX, y: bubbleY, width: bubbleWidth, height: bubbleHeight, radius: 26, color: '#1a1a1a' },
