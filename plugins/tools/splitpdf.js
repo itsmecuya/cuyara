@@ -8,6 +8,11 @@
  */
 import { PDFDocument } from "pdf-lib";
 
+const MAX_PDF_BYTES = 20 * 1024 * 1024;
+const MAX_PDF_PAGES = 100;
+const MAX_SELECTED_PAGES = 50;
+const MAX_OUTPUT_BYTES = 20 * 1024 * 1024;
+
 const pluginConfig = {
   name: "splitpdf",
   alias: ["pisahpdf", "potongpdf"],
@@ -75,15 +80,21 @@ async function handler(m, { sock, text, prefix }) {
 
   await m.react("⏳").catch(() => {});
   try {
+    const declaredPdfBytes = Number(target.msg?.fileLength ?? target.fileLength ?? target.msg?.fileSize ?? target.fileSize ?? 0);
+    if (Number.isFinite(declaredPdfBytes) && declaredPdfBytes > MAX_PDF_BYTES) throw new Error("Ukuran PDF melebihi batas 20 MB.");
     const buf = await target.download();
     if (!buf || !buf.length) {
       await m.react("❌").catch(() => {});
       return m.reply("❌ Gagal mengunduh file PDF.");
     }
 
+    if (buf.length > MAX_PDF_BYTES) throw new Error("Ukuran PDF melebihi batas 20 MB.");
     const srcDoc = await PDFDocument.load(buf, { ignoreEncryption: true });
     const total = srcDoc.getPageCount();
+    if (total > MAX_PDF_PAGES) throw new Error(`PDF melebihi batas ${MAX_PDF_PAGES} halaman.`);
     const indices = parsePageSpec(spec, total);
+
+    if (indices.length > MAX_SELECTED_PAGES) throw new Error(`Maksimal ${MAX_SELECTED_PAGES} halaman dapat diekspor sekaligus.`);
 
     if (!indices.length) {
       await m.react("❌").catch(() => {});
@@ -95,6 +106,7 @@ async function handler(m, { sock, text, prefix }) {
     for (const page of copied) outDoc.addPage(page);
 
     const outBuf = Buffer.from(await outDoc.save());
+    if (outBuf.length > MAX_OUTPUT_BYTES) throw new Error("Hasil PDF melebihi batas 20 MB.");
     const baseName = String(target.fileName || "dokumen").replace(/\.pdf$/i, "");
     const safeSpec = spec.replace(/[^0-9,-]/g, "").slice(0, 20) || "cut";
 

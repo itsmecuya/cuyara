@@ -27,6 +27,10 @@ const pluginConfig = {
 const sessions = new Map();
 const SESSION_TTL = 15 * 60 * 1000;
 const MAX_FILES = 15;
+const MAX_FILE_BYTES = 20 * 1024 * 1024;
+const MAX_SESSION_BYTES = 40 * 1024 * 1024;
+const MAX_TOTAL_PAGES = 100;
+const MAX_OUTPUT_BYTES = 50 * 1024 * 1024;
 
 function cleanupSessions() {
   const now = Date.now();
@@ -71,10 +75,12 @@ async function handler(m, { sock, args, prefix }) {
         const copied = await merged.copyPages(srcDoc, srcDoc.getPageIndices());
         for (const page of copied) merged.addPage(page);
         totalPages += copied.length;
+        if (totalPages > MAX_TOTAL_PAGES) throw new Error(`Dokumen gabungan melebihi batas ${MAX_TOTAL_PAGES} halaman`);
       }
 
       const outBytes = await merged.save();
       const outBuf = Buffer.from(outBytes);
+      if (outBuf.length > MAX_OUTPUT_BYTES) throw new Error("Hasil gabungan PDF melebihi batas 50 MB");
       const customName = args.slice(1).join("_").replace(/[^a-zA-Z0-9_-]/g, "");
       const fileName = `${customName || "merged-" + Date.now()}.pdf`;
 
@@ -113,15 +119,21 @@ async function handler(m, { sock, args, prefix }) {
 
   await m.react("⏳").catch(() => {});
   try {
+    const declaredPdfBytes = Number(target.msg?.fileLength ?? target.fileLength ?? target.msg?.fileSize ?? target.fileSize ?? 0);
+    if (Number.isFinite(declaredPdfBytes) && declaredPdfBytes > MAX_FILE_BYTES) return m.reply("⚠️ Ukuran setiap PDF dibatasi maksimal 20 MB.");
     const buf = await target.download();
     if (!buf || !buf.length) {
       await m.react("❌").catch(() => {});
       return m.reply("❌ Gagal mengunduh file PDF.");
     }
 
+    if (buf.length > MAX_FILE_BYTES) return m.reply("⚠️ Ukuran setiap PDF dibatasi maksimal 20 MB.");
+    const sess = sessions.get(key) || { files: [], updatedAt: Date.now() };
+    const sessionBytes = sess.files.reduce((sum, item) => sum + item.buffer.length, 0);
+    if (sessionBytes + buf.length > MAX_SESSION_BYTES) return m.reply("⚠️ Total antrean PDF dibatasi maksimal 40 MB. Gabungkan atau batalkan antrean saat ini.");
     const doc = await PDFDocument.load(buf, { ignoreEncryption: true });
     const pages = doc.getPageCount();
-    const sess = sessions.get(key) || { files: [], updatedAt: Date.now() };
+    if (sess.files.reduce((sum, item) => sum + item.pages, 0) + pages > MAX_TOTAL_PAGES) return m.reply(`⚠️ Total halaman per antrean dibatasi ${MAX_TOTAL_PAGES}.`);
     if (sess.files.length >= MAX_FILES) {
       return m.reply(`⚠️ Maksimal ${MAX_FILES} file PDF per sesi. Ketik *${usedPrefix}mergepdf selesai* sekarang.`);
     }
