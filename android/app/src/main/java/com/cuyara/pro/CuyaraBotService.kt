@@ -32,7 +32,8 @@ import kotlin.random.Random
  *
  * Fitur:
  * - Android 13+ POST_NOTIFICATIONS awareness
- * - Android 14/15/16 FOREGROUND_SERVICE_DATA_SYNC typing + onTimeout() handler
+ * - Android 14+ SPECIAL_USE foreground service for a user-started persistent bot runtime
+ * - Android 10-13 DATA_SYNC foreground service compatibility
  * - Terhubung langsung ke CuyaraRuntimeManager (single Node.js runtime invariant)
  * - PARTIAL_WAKE_LOCK dengan batas aman < 6 jam dan cleanup di onDestroy()
  * - NetworkCallback reconnect dengan exponential backoff + jitter (tanpa hapus sesi WA)
@@ -138,10 +139,16 @@ class CuyaraBotService : Service() {
     }
 
     val notification = buildForegroundNotification("CUYARA Pro berjalan di latar belakang")
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-      startForeground(NOTIF_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
-    } else {
-      startForeground(NOTIF_ID, notification)
+    when {
+      Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE -> {
+        // The persistent WhatsApp socket/automation runtime is not a finite data-transfer job.
+        // SPECIAL_USE avoids Android 15's six-hour DATA_SYNC timeout for this user-visible service.
+        startForeground(NOTIF_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+      }
+      Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> {
+        startForeground(NOTIF_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+      }
+      else -> startForeground(NOTIF_ID, notification)
     }
 
     CuyaraRuntimeManager.addStatusListener(runtimeListener)
@@ -174,7 +181,7 @@ class CuyaraBotService : Service() {
     return START_STICKY
   }
 
-  /** Wajib pada Android 15+ (API 35/36) untuk foregroundServiceType="dataSync". */
+  /** Fallback timeout handler; Android 15+ persistent runtime uses SPECIAL_USE instead of DATA_SYNC. */
   override fun onTimeout(startId: Int, fgsType: Int) {
     handler.removeCallbacksAndMessages(null)
     Thread {
