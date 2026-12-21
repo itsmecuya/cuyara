@@ -110,11 +110,10 @@ jobs:
             | last
             | .workflow_run.id // empty
           ' <<< "$ARTIFACTS")"
-
           # GitHub's repository-wide artifact listing can omit a valid cross-run
           # artifact for the workflow token even though the run-scoped endpoint
-          # exposes it. Fall back only to the verified, currently retained
-          # FFmpegKitNext build run and confirm its exact artifact before use.
+          # exposes it. Fall back only to the verified, currently retained build
+          # run and confirm its exact artifact before using it.
           if [[ -z "$RUN_ID" ]]; then
             FALLBACK_RUN_ID="50699739564"
             FALLBACK_ARTIFACTS="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${FALLBACK_RUN_ID}/artifacts")"
@@ -440,6 +439,12 @@ jobs:
           echo "apk_path=$APK_PATH" >> "$GITHUB_OUTPUT"
           echo "aab_path=$AAB_PATH" >> "$GITHUB_OUTPUT"
           ls -lh "$APK_PATH"
+          echo "=== APK size breakdown: largest packaged entries ==="
+          unzip -l "$APK_PATH" | awk 'NF >= 4 && $1 ~ /^[0-9]+$/ {print $1 "\t" $4}' | sort -nr | head -n 40 | while IFS="$(printf '\t')" read -r bytes entry; do
+            printf '%12s bytes  %s\n' "$bytes" "$entry"
+          done
+          echo "=== APK size breakdown: top-level asset groups ==="
+          unzip -l "$APK_PATH" | awk 'NF >= 4 && $1 ~ /^[0-9]+$/ {size=$1; path=$4; if (path ~ /^assets\//) {split(path,p,"/"); group=p[1] "/" p[2]; totals[group]+=size}} END {for (group in totals) printf "%12.0f bytes  %s\n", totals[group], group}' | sort -nr
           sha256sum "$APK_PATH" > "${APK_PATH}.sha256"
           cat "${APK_PATH}.sha256"
           [ -n "$AAB_PATH" ] && ls -lh "$AAB_PATH" && sha256sum "$AAB_PATH" > "${AAB_PATH}.sha256" && cat "${AAB_PATH}.sha256"
