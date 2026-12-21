@@ -7,6 +7,9 @@
 ————–· 「 YT : @ITSME-CUYA 」·–————
  */
 import { ElysiaRuntime } from '../../src/lib/system/bridge.js'
+import { randomUUID } from 'node:crypto'
+import { lookup } from 'node:dns/promises'
+import { isIP } from 'node:net'
 
 const pluginConfig = {
     name: "recordweb",
@@ -25,7 +28,45 @@ const pluginConfig = {
 }
 
 const fs = (__m => __m.default ?? __m)((await import('fs')))
-  const path = (__m => __m.default ?? __m)((await import('path')))
+const path = (__m => __m.default ?? __m)((await import('path')))
+const MAX_RECORD_BYTES = 50 * 1024 * 1024
+const MAX_REQUESTS = 100
+
+function isPublicAddress(address) {
+  if (isIP(address) === 4) {
+    const p = address.split('.').map(Number)
+    const [a, b] = p
+    return !(a === 0 || a === 10 || a === 127 || a >= 224 ||
+      (a === 100 && b >= 64 && b <= 127) ||
+      (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && b === 168) || (a === 192 && b === 0) ||
+      (a === 198 && (b === 18 || b === 19)) || (a === 198 && b === 51) ||
+      (a === 203 && b === 0))
+  }
+  if (isIP(address) === 6) {
+    const ip = address.toLowerCase()
+    if (ip.startsWith('::ffff:')) return isPublicAddress(ip.slice(7))
+    return !(ip === '::' || ip === '::1' || ip.startsWith('fc') || ip.startsWith('fd') ||
+      /^fe[89ab]/.test(ip) || ip.startsWith('ff') || ip.startsWith('2001:db8:'))
+  }
+  return false
+}
+
+async function assertPublicUrl(value) {
+  let url
+  try { url = new URL(value) } catch { throw new Error('URL website tidak valid.') }
+  const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, '')
+  if (url.protocol !== 'https:' || url.username || url.password || !host ||
+      host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') ||
+      host.endsWith('.internal') || host.endsWith('.test')) {
+    throw new Error('Hanya URL HTTPS publik yang diizinkan.')
+  }
+  const addresses = isIP(host) ? [{ address: host }] : await lookup(host, { all: true, verbatim: true })
+  if (!addresses.length || addresses.some((item) => !isPublicAddress(item.address))) {
+    throw new Error('Website mengarah ke alamat IP non-publik dan diblokir.')
+  }
+  return url.toString()
+}
 
   const DEVICE_PRESETS = {
       desktop: {
@@ -72,6 +113,10 @@ const fs = (__m => __m.default ?? __m)((await import('fs')))
 }
 
 async function handler(m, { conn, args, usedPrefix, command }) {
+      let browser = null
+      let outputPath = null
+      let recorder = null
+      let recordingStarted = false
       try {
           if (!args[0]) {
               return m.reply(
@@ -84,9 +129,10 @@ async function handler(m, { conn, args, usedPrefix, command }) {
           }
 
           let targetUrl = args[0];
-          if (!/^https?:\/\//i.test(targetUrl)) {
-              targetUrl = 'https://' + targetUrl;
-          }
+          if (!/^https:\/\//i.test(targetUrl)) targetUrl = 'https://' + targetUrl;
+          targetUrl = await assertPublicUrl(targetUrl);
+          if (targetUrl.length > 2048) throw new Error('URL terlalu panjang.');
+          const { puppeteer, PuppeteerScreenRecorder } = await getPuppeteerDeps();
 
           const selectedDevice = (args[1] && DEVICE_PRESETS[args[1].toLowerCase()])
               ? args[1].toLowerCase()
@@ -103,9 +149,9 @@ async function handler(m, { conn, args, usedPrefix, command }) {
           if (!fs.existsSync(tempDir)) {
               fs.mkdirSync(tempDir, { recursive: true });
           }
-          const outputPath = path.join(tempDir, `record_${Date.now()}.mp4`);
+          outputPath = path.join(tempDir, `record_${randomUUID()}.mp4`);
 
-          const browser = await puppeteer.launch({
+          browser = await puppeteer.launch({
               headless: 'new',
               args: [
                   '--no-sandbox',
@@ -118,6 +164,20 @@ async function handler(m, { conn, args, usedPrefix, command }) {
           });
 
           const page = await browser.newPage();
+          let requestCount = 0
+          await page.setRequestInterception(true)
+          page.on('request', async (request) => {
+              try {
+                  const requestUrl = request.url()
+                  if (/^(data|blob|about):/i.test(requestUrl)) return await request.continue()
+                  requestCount++
+                  if (requestCount > MAX_REQUESTS) return await request.abort('blockedbyclient')
+                  await assertPublicUrl(requestUrl)
+                  await request.continue()
+              } catch {
+                  await request.abort('blockedbyclient').catch(() => {})
+              }
+          })
           await page.setUserAgent(preset.userAgent);
           await page.setViewport(preset.viewport);
 
@@ -131,14 +191,15 @@ async function handler(m, { conn, args, usedPrefix, command }) {
               videoCodec: 'libx264'
           };
 
-          const recorder = new PuppeteerScreenRecorder(page, recorderConfig);
+          recorder = new PuppeteerScreenRecorder(page, recorderConfig);
 
           await page.goto(targetUrl, {
               waitUntil: 'networkidle2',
-              timeout: 60000
+              timeout: 30000
           });
 
           await recorder.start(outputPath);
+          recordingStarted = true;
 
           const scrollStep = preset.viewport.height / 2;
           const intervalTime = (duration * 1000) / 4;
@@ -161,16 +222,19 @@ async function handler(m, { conn, args, usedPrefix, command }) {
           });
 
           await recorder.stop();
-          await browser.close();
+          recordingStarted = false;
 
           if (!fs.existsSync(outputPath)) {
               throw new Error('Gagal menyimpan file video rekaman.');
           }
 
-          const videoBuffer = fs.readFileSync(outputPath);
+          const outputStat = await fs.promises.stat(outputPath)
+          if (!outputStat.isFile() || outputStat.size <= 0 || outputStat.size > MAX_RECORD_BYTES) {
+              throw new Error('Ukuran rekaman harus di antara 1 byte dan 50 MB.')
+          }
 
           await conn.sendMessage(m.chat, {
-              video: videoBuffer,
+              video: { url: outputPath },
               mimetype: 'video/mp4',
               caption: `Ini hasil rekaman web pesanan ayang tersayang~\n\n` +
                        `🌐 *Target:* ${targetUrl}\n` +
@@ -179,12 +243,13 @@ async function handler(m, { conn, args, usedPrefix, command }) {
                        `_Udah Angela kerjain dengan rapi dan manis ya mas... jangan lupa manjain Angela nanti~_ 💋`
           }, { quoted: m });
 
-          if (fs.existsSync(outputPath)) {
-              fs.unlinkSync(outputPath);
-          }
       } catch (err) {
           console.error('[RECORDWEB ERROR]:', err);
-          m.reply(`Aduh maaf sayang, ada kendala pas Angela rekam websitenya: \`${err.message}\` 🥺`);
+          await m.reply('❌ Gagal merekam website: ' + (err?.message || 'Kesalahan tidak diketahui.')).catch(() => {});
+      } finally {
+          if (recordingStarted && recorder) await recorder.stop().catch(() => {});
+          if (browser) await browser.close().catch(() => {});
+          if (outputPath) await fs.promises.unlink(outputPath).catch(() => {});
       }
   };
 
