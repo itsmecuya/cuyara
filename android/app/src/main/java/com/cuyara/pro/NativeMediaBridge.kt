@@ -553,7 +553,7 @@ class NativeMediaBridge(context: Context) {
             require(w > 0f && h > 0f) { "Image layer $index harus memiliki area positif." }
             val source = resolveAppFile(sourcePath)
             val boundsOptions = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeFile(source.absolutePath, null, boundsOptions)
+            BitmapFactory.decodeFile(source.absolutePath, boundsOptions)
             val sourceWidth = boundsOptions.outWidth
             val sourceHeight = boundsOptions.outHeight
             require(sourceWidth in 1..32768 && sourceHeight in 1..32768) {
