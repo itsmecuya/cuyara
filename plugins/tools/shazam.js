@@ -389,8 +389,9 @@ const pluginConfig = {
         (a === 169 && b === 254) ||
         (a === 172 && b >= 16 && b <= 31) ||
         (a === 192 && b === 168) ||
-        (a === 192 && b === 0 && p[2] === 0) ||
-        (a === 198 && (b === 18 || b === 19)));
+        (a === 192 && (b === 0 || b === 88 || b === 168) && (b !== 88 || p[2] === 99)) ||
+        (a === 198 && (b === 18 || b === 19 || b === 51)) ||
+        (a === 203 && b === 0 && p[2] === 113));
     }
     if (isIP(address) === 6) {
       const value = address.toLowerCase();
@@ -401,7 +402,7 @@ const pluginConfig = {
       }
       return !(value === '::' || value === '::1' ||
         value.startsWith('fc') || value.startsWith('fd') ||
-        /^fe[89ab]/.test(value) || value.startsWith('ff'));
+        value.startsWith('2001:db8:') || /^fe[89ab]/.test(value) || value.startsWith('ff'));
     }
     return false;
   }
