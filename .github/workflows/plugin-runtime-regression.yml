@@ -68,4 +68,5 @@ jobs:
           tests/native-media-bridge.test.mjs
           tests/native-canvas-plugin-import.test.mjs
           tests/interactive-response.test.mjs
+          tests/session-persistence.test.mjs
           tests/cuyara-final-validation.test.mjs
