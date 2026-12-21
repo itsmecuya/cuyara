@@ -29,3 +29,13 @@ test('manual Android build downloads the required native libnode artifact by def
   assert.match(workflow, /cuyara-libnode-android-arm64/)
   assert.match(workflow, /sha256sum -c libnode\.so\.sha256/)
 })
+
+test('CodeQL Kotlin autobuild provisions FFmpegKitNext before analysis', async () => {
+  const codeql = await readFile(new URL('../.github/workflows/codeql.yml', import.meta.url), 'utf8')
+  assert.match(codeql, /matrix\.language == 'java-kotlin'/)
+  assert.match(codeql, /Resolve FFmpegKitNext artifact for Kotlin analysis/)
+  assert.match(codeql, /Download FFmpegKitNext for Kotlin CodeQL autobuild/)
+  assert.match(codeql, /Verify FFmpegKitNext for Kotlin CodeQL autobuild/)
+  assert.match(codeql, /actions\/download-artifact@v4/)
+  assert.ok(codeql.indexOf('Download FFmpegKitNext for Kotlin CodeQL autobuild') < codeql.indexOf('Initialize CodeQL'))
+})
