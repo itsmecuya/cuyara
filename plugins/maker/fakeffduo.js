@@ -38,9 +38,7 @@ const te = ElysiaRuntime.te;
   }
 
   async function handler(m, { sock }) {
-  ({ createCanvas, loadImage, GlobalFonts } = await getCanvas());
-    await loadFont();
-    const input = m.text?.trim();
+  const input = m.text?.trim();
     if (!input || !input.includes("|")) {
       return m.reply(`⚠️ Harap masukkan 2 nama dipisah dengan tanda |\nContoh: \`${m.prefix}${m.command} Fauzan|Bot|1\``);
     }
@@ -61,6 +59,8 @@ const te = ElysiaRuntime.te;
       return m.reply(`⚠️ Background harus 1-${max}`);
     }
 
+    ({ createCanvas, loadImage, GlobalFonts } = await getCanvas());
+    await loadFont();
     await m.react("🕕");
 
     try {
