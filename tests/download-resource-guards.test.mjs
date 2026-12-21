@@ -14,6 +14,9 @@ test('Google Drive downloader caps metadata and streamed bytes and isolates temp
   assert.match(drive, /randomUUID\(\)/)
   assert.match(drive, /finally \{[\s\S]*unlink\(tmpPath\)/)
   assert.match(drive, /path\.basename\(String\(name/)
+  assert.match(drive, /function extractGDrive\(/)
+  assert.match(drive, /function formatSize\(/)
+  assert.match(drive, /drive\.google\.com/)
 })
 
 test('GitHub clone restricts redirect hosts and bounds streamed archive bytes', () => {
