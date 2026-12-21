@@ -7,7 +7,8 @@
 ————–· 「 YT : @ITSME-CUYA 」·–————
  */
 import { ElysiaRuntime } from '../../src/lib/system/bridge.js'
-import { createCanvas, loadImage } from "@napi-rs/canvas";
+import { getCanvas } from '../../src/lib/system/canvas-loader.js';
+let createCanvas, loadImage;
 import { downloadMediaMessage, getContentType } from '@rexxhayanasi/elaina-baileys';
 
 const te = ElysiaRuntime.te;
@@ -63,6 +64,7 @@ const te = ElysiaRuntime.te;
   }
 
   async function handler(m, { sock }) {
+  ({ createCanvas, loadImage } = await getCanvas());
     const text = m.text?.trim();
     if (!text || !text.includes("|")) {
       return m.reply(`⚠️ Harap masukkan nama dan komentar yang dipisahkan dengan tanda |!\nContoh: \`${m.prefix}${m.command} Fauzan|Ini komentar\``);
