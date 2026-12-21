@@ -710,6 +710,8 @@ test("Timothy Canvas uses a positioned native scene when N-API Canvas is unavail
   assert.match(source, /headlineLines/);
   assert.match(source, /shadowColor:\s*['"]#00b4ff['"]/);
   assert.match(source, /descriptionLines/);
+  assert.ok(source.includes("x: 73, y: headlineY, width: 450, height: 399"));
+  assert.ok(source.includes("fontSize: headlineFontSize, lineHeight: headlineLineHeight"));
 });
 
 test("PDF tools use Android PdfRenderer and the shared FFmpeg image backend instead of missing native binaries", async () => {
