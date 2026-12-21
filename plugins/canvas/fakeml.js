@@ -7,7 +7,14 @@
 ————–· 「 YT : @ITSME-CUYA 」·–————
  */
 import { getAssetBuffer } from "../../src/lib/core/asset-manager.js";
-import * as _canvas from '@napi-rs/canvas'
+import { tryGetCanvas } from '../../src/lib/system/canvas-loader.js'
+
+let _canvas = null
+async function ensureCanvas() {
+  if (_canvas) return
+  _canvas = await tryGetCanvas()
+  if (!_canvas) throw new Error('Canvas native dependency tidak tersedia pada perangkat ini.')
+}
 import axios from "axios";
 import path from "path";
 import fs from "fs";
@@ -31,6 +38,7 @@ const pluginConfig = {
 };
 let fontRegistered = false;
 async function handler(m, { sock }) {
+  await ensureCanvas()
   const name = m.text?.trim();
   if (!name) {
     return m.reply(
