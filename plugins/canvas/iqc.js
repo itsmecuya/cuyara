@@ -83,7 +83,7 @@ async function generateNativeIQC(targetText, timeStr, options = {}) {
     };
     const messageLines = wrap(targetText, 34).slice(0, 8);
     const bubbleWidth = Math.max(150, Math.min(460, Math.max(...messageLines.map(line => line.length), 0) * 12 + 98));
-    const bubbleHeight = Math.max(60, messageLines.length * 48 + 22);
+    const bubbleHeight = Math.max(96, messageLines.length * 48 + 64);
     const menuX = 20;
     const menuY = height - 7 * 80 - 10;
     const bubbleX = 22;
@@ -114,8 +114,8 @@ async function generateNativeIQC(targetText, timeStr, options = {}) {
         });
     });
     layers.push({
-        type: 'text', x: bubbleX + 10, y: bubbleY + bubbleHeight - 28,
-        width: bubbleWidth - 24, height: 22, text: timeStr,
+        type: 'text', x: bubbleX + 10, y: bubbleY + bubbleHeight - 36,
+        width: bubbleWidth - 24, height: 24, text: timeStr,
         fontSize: 18, color: '#999999', align: 'right', verticalAlign: 'center',
     });
 
