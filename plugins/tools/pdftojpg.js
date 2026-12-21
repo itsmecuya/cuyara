@@ -12,6 +12,8 @@ import FormData from 'form-data'
 
   const BASE = 'https://api.ilovepdf.com'
   const UA = 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36'
+  const MAX_PDF_BYTES = 20 * 1024 * 1024
+  const MAX_RESULT_BYTES = 50 * 1024 * 1024
 
   async function getPublicToken() {
     const res = await axios.get('https://www.ilovepdf.com/pdf_to_jpg', { headers: { 'User-Agent': UA }, timeout: 30000 })
@@ -22,7 +24,13 @@ import FormData from 'form-data'
 
   async function startTask(token) {
     const res = await axios.get(`${BASE}/v1/start/pdfjpg`, { headers: { Authorization: `Bearer ${token}` }, timeout: 30000 })
-    return { server: `https://${res.data.server}`, task: res.data.task }
+    const serverUrl = new URL(`https://${res.data.server}`)
+    if (serverUrl.protocol !== 'https:' || !(serverUrl.hostname === 'ilovepdf.com' || serverUrl.hostname.endsWith('.ilovepdf.com'))) {
+      throw new Error('Server konversi PDF tidak tepercaya')
+    }
+    const task = String(res.data.task || '')
+    if (!/^[a-zA-Z0-9_-]{1,128}$/.test(task)) throw new Error('ID tugas konversi tidak valid')
+    return { server: serverUrl.origin, task }
   }
 
   async function uploadFile(server, task, token, buffer, filename) {
@@ -31,7 +39,7 @@ import FormData from 'form-data'
     form.append('file', buffer, { filename, contentType: 'application/pdf' })
     const res = await axios.post(`${server}/v1/upload`, form, {
       headers: { Authorization: `Bearer ${token}`, ...form.getHeaders() },
-      maxBodyLength: Infinity,
+      maxBodyLength: MAX_PDF_BYTES + 1024 * 1024,
       timeout: 120000
     })
     return res.data.server_filename
@@ -57,6 +65,7 @@ import FormData from 'form-data'
     const res = await axios.get(`${server}/v1/download/${task}`, {
       headers: { Authorization: `Bearer ${token}` },
       responseType: 'arraybuffer',
+      maxContentLength: MAX_RESULT_BYTES,
       timeout: 180000
     })
     return Buffer.from(res.data)
@@ -101,10 +110,12 @@ import FormData from 'form-data'
     try {
       const pdf = await q.download()
       if (!pdf?.length) throw new Error('Gagal mengunduh file PDF')
+      if (pdf.length > MAX_PDF_BYTES) throw new Error('Ukuran PDF melebihi batas 20 MB')
 
       const name = String(q.fileName || q.msg?.fileName || 'document.pdf')
       const result = await pdfToJpg(pdf, /\.pdf$/i.test(name) ? name : name + '.pdf', dpi)
       if (!result?.length) throw new Error('Hasil konversi kosong')
+      if (result.length > MAX_RESULT_BYTES) throw new Error('Hasil konversi melebihi batas 50 MB')
 
       const isZip = result[0] === 0x50 && result[1] === 0x4b
       if (isZip) {
