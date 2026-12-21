@@ -8,7 +8,6 @@
  */
 import { ElysiaRuntime } from '../../src/lib/system/bridge.js'
 import path from 'node:path'
-import fs from 'node:fs'
 import { createWriteStream } from 'node:fs'
 import { unlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -34,6 +33,26 @@ const pluginConfig = {
 }
 
 const MAX_FILE_BYTES = 100 * 1024 * 1024
+
+function extractGDrive(value) {
+  try {
+    const url = new URL(value)
+    if (url.protocol !== 'https:' || !['drive.google.com', 'docs.google.com'].includes(url.hostname) || url.username || url.password) return null
+    const match = url.pathname.match(/\/(?:file\/d|document\/d|spreadsheets\/d|presentation\/d)\/([A-Za-z0-9_-]{10,200})/)
+    const id = match?.[1] || url.searchParams.get('id')
+    return id && /^[A-Za-z0-9_-]{10,200}$/.test(id) ? id : null
+  } catch {
+    return null
+  }
+}
+
+async function formatSize(value) {
+  const bytes = Number(value || 0)
+  if (!Number.isFinite(bytes) || bytes <= 0) return 'Ukuran tidak diketahui'
+  const units = ['B', 'KB', 'MB', 'GB']
+  const index = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1)
+  return `${(bytes / (1024 ** index)).toFixed(index === 0 ? 0 : 2)} ${units[index]}`
+}
 const DOWNLOAD_TIMEOUT_MS = 60_000
 
 async function handler(m, { args, usedPrefix, command, conn }) {
