@@ -469,7 +469,9 @@ const ElysiaEngine = (() => {
             '-vf',
             'scale=512:512:force_original_aspect_ratio=decrease,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=0x00000000,format=yuva420p',
             '-c:v', 'libwebp',
-            '-quality', '82'
+            '-pix_fmt', 'yuva420p',
+            '-lossless', '1',
+            '-compression_level', '6'
           ],
           { format: 'webp', timeoutMs: 120000 }
         )
