@@ -7,7 +7,8 @@
 ————–· 「 YT : @ITSME-CUYA 」·–————
  */
 import { ElysiaRuntime } from '../../src/lib/system/bridge.js'
-import axios from 'axios'
+import { Agent } from 'undici'
+import { resolvePublicHttpsTarget, createPinnedLookup } from '../../src/lib/system/safe-remote-audio.js'
 
 const reactTo = ElysiaRuntime.reactTo;
 
@@ -33,13 +34,56 @@ const pluginConfig = {
   const MAX_BYTES = 60 * 1024 * 1024
   let cachedClientId = null
 
+  async function safeFetch(rawUrl, { headers = {}, maxBytes = 5 * 1024 * 1024, timeoutMs = 20000, maxRedirects = 3 } = {}) {
+      let current
+      try { current = new URL(rawUrl) } catch { throw new Error('URL SoundCloud tidak valid.') }
+      const signal = AbortSignal.timeout(timeoutMs)
+      for (let redirects = 0; redirects <= maxRedirects; redirects++) {
+          const { hostname, addresses } = await resolvePublicHttpsTarget(current.toString())
+          const dispatcher = new Agent({ connect: { lookup: createPinnedLookup(hostname, addresses) } })
+          try {
+              const response = await fetch(current, { dispatcher, redirect: 'manual', signal, headers })
+              if ([301, 302, 303, 307, 308].includes(response.status)) {
+                  const location = response.headers.get('location')
+                  await response.body?.cancel().catch(() => {})
+                  if (!location || redirects === maxRedirects) throw new Error('Redirect SoundCloud melebihi batas.')
+                  current = new URL(location, current)
+                  await dispatcher.close().catch(() => {})
+                  continue
+              }
+              if (!response.ok || !response.body) throw new Error(`SoundCloud HTTP ${response.status}`)
+              const chunks = []
+              let received = 0
+              for await (const chunk of response.body) {
+                  const buffer = Buffer.from(chunk)
+                  received += buffer.length
+                  if (received > maxBytes) throw new Error('Respons SoundCloud melebihi batas ukuran.')
+                  chunks.push(buffer)
+              }
+              return { response, body: Buffer.concat(chunks, received), dispatcher, finalUrl: current.toString() }
+          } catch (error) {
+              await dispatcher.close().catch(() => {})
+              throw error
+          }
+      }
+      throw new Error('Redirect SoundCloud tidak valid.')
+  }
+
   async function fetchClientId(force = false) {
       if (cachedClientId && !force) return cachedClientId
-      const html = await (await fetch('https://soundcloud.com/', { headers: { 'User-Agent': UA } })).text()
+      const page = await safeFetch('https://soundcloud.com/', {
+          headers: { 'User-Agent': UA }, maxBytes: 5 * 1024 * 1024, timeoutMs: 15000
+      })
+      const html = page.body.toString('utf8')
+      await page.dispatcher.close().catch(() => {})
       const scripts = [...html.matchAll(/<script[^>]+src="(https:\/\/[^"]+\.js)"/g)].map(x => x[1]).reverse()
       for (const src of scripts) {
           try {
-              const js = await (await fetch(src, { headers: { 'User-Agent': UA } })).text()
+              const script = await safeFetch(src, {
+                  headers: { 'User-Agent': UA }, maxBytes: 10 * 1024 * 1024, timeoutMs: 15000
+              })
+              const js = script.body.toString('utf8')
+              await script.dispatcher.close().catch(() => {})
               const mm = js.match(/client_id\s*:\s*"([0-9a-zA-Z]{32})"/)
               if (mm) return (cachedClientId = mm[1])
           } catch {}
@@ -50,12 +94,20 @@ const pluginConfig = {
   async function api(path, params = {}, retry = true) {
       const client_id = await fetchClientId()
       const u = path.startsWith('http') ? new URL(path) : new URL(path, API)
+      if (u.protocol !== 'https:' || u.hostname.toLowerCase() !== 'api-v2.soundcloud.com' || u.username || u.password) {
+          throw new Error('Endpoint SoundCloud tidak diizinkan.')
+      }
       u.searchParams.set('client_id', client_id)
       for (const [k, v] of Object.entries(params)) if (v != null) u.searchParams.set(k, String(v))
-      const res = await fetch(u, { headers: { 'User-Agent': UA, Accept: 'application/json' }, redirect: 'follow' })
-      if ((res.status === 401 || res.status === 403) && retry) { await fetchClientId(true); return api(path, params, false) }
-      if (!res.ok) throw new Error(`SoundCloud API ${res.status}`)
-      return res.json()
+      const result = await safeFetch(u.toString(), {
+          headers: { 'User-Agent': UA, Accept: 'application/json' },
+          maxBytes: 5 * 1024 * 1024, timeoutMs: 20000
+      })
+      const status = result.response.status
+      const body = result.body.toString('utf8')
+      await result.dispatcher.close().catch(() => {})
+      if ((status === 401 || status === 403) && retry) { await fetchClientId(true); return api(path, params, false) }
+      try { return JSON.parse(body) } catch { throw new Error('Respons JSON SoundCloud tidak valid.') }
   }
 
   function normalizeUrl(input) {
@@ -75,9 +127,12 @@ const pluginConfig = {
       let clean = normalizeUrl(url)
       if (/on\.soundcloud\.com|snd\.sc/i.test(clean)) {
           try {
-              const r = await fetch(clean, { redirect: 'manual', headers: { 'User-Agent': UA } })
-              const loc = r.headers.get('location')
-              if (loc) clean = normalizeUrl(loc)
+              const r = await safeFetch(clean, {
+                  headers: { 'User-Agent': UA }, maxBytes: 512 * 1024,
+                  timeoutMs: 15000, maxRedirects: 3
+              })
+              clean = normalizeUrl(r.finalUrl)
+              await r.dispatcher.close().catch(() => {})
           } catch {}
       }
       let data = await api('/resolve', { url: clean }).catch(() => null)
@@ -127,8 +182,17 @@ const pluginConfig = {
       if (!a) throw new Error('Stream audio tidak tersedia (track mungkin premium / diblokir wilayah).')
       if (!a.direct) throw new Error(`Track hanya tersedia dalam format HLS, tidak bisa dikirim langsung.\nDengarkan: ${t.url}`)
       if (t.durationSec > 20 * 60) throw new Error(`Track terlalu panjang (${dur(t.durationSec)}). Dengarkan: ${t.url}`)
-      const r = await axios.get(a.url, { responseType: 'arraybuffer', timeout: 120000, maxContentLength: MAX_BYTES, headers: { 'User-Agent': UA } })
-      await sock.sendMessage(m.chat, { audio: Buffer.from(r.data), mimetype: 'audio/mpeg', fileName: `${t.artist} - ${t.title}.mp3` }, { quoted: m })
+      const downloaded = await safeFetch(a.url, {
+          headers: { 'User-Agent': UA },
+          maxBytes: MAX_BYTES,
+          timeoutMs: 120000
+      })
+      const contentType = String(downloaded.response.headers.get('content-type') || '').toLowerCase()
+      await downloaded.dispatcher.close().catch(() => {})
+      if (contentType.includes('text/html') || contentType.includes('application/json')) {
+          throw new Error('Stream SoundCloud tidak mengembalikan audio.')
+      }
+      await sock.sendMessage(m.chat, { audio: downloaded.body, mimetype: 'audio/mpeg', fileName: `${t.artist} - ${t.title}.mp3` }, { quoted: m })
   }
 
   async function handler(m, { sock, text, prefix, command, reply }) {
