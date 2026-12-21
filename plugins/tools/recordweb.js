@@ -132,6 +132,7 @@ async function handler(m, { conn, args, usedPrefix, command }) {
           if (!/^https:\/\//i.test(targetUrl)) targetUrl = 'https://' + targetUrl;
           targetUrl = await assertPublicUrl(targetUrl);
           if (targetUrl.length > 2048) throw new Error('URL terlalu panjang.');
+          const { puppeteer, PuppeteerScreenRecorder } = await getPuppeteerDeps();
 
           const selectedDevice = (args[1] && DEVICE_PRESETS[args[1].toLowerCase()])
               ? args[1].toLowerCase()
@@ -244,7 +245,11 @@ async function handler(m, { conn, args, usedPrefix, command }) {
 
       } catch (err) {
           console.error('[RECORDWEB ERROR]:', err);
-          m.reply(`Aduh maaf sayang, ada kendala pas Angela rekam websitenya: \`${err.message}\` 🥺`);
+          await m.reply(`Aduh maaf sayang, ada kendala pas Angela rekam websitenya: \\u0060${err.message}\\u0060 🥺`).catch(() => {});
+      } finally {
+          if (recordingStarted && recorder) await recorder.stop().catch(() => {});
+          if (browser) await browser.close().catch(() => {});
+          if (outputPath) await fs.promises.unlink(outputPath).catch(() => {});
       }
   };
 
