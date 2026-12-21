@@ -10,6 +10,7 @@ import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
+import android.util.Base64
 import java.io.File
 import java.io.BufferedOutputStream
 import java.io.ByteArrayOutputStream
@@ -117,7 +118,7 @@ class NativeMediaBridge(context: Context) {
           readChunkedBody(input)
         } else {
           val contentLength = (headers["content-length"] ?: "0").toIntOrNull() ?: 0
-          require(contentLength in 0..1_048_576) { "Ukuran request melebihi batas." }
+          require(contentLength in 0..32_000_000) { "Ukuran request melebihi batas." }
           ByteArray(contentLength).also { bytes ->
             var offset = 0
             while (offset < contentLength) {
@@ -156,7 +157,7 @@ class NativeMediaBridge(context: Context) {
         while (readHttpLine(input).isNotEmpty()) Unit
         break
       }
-      require(size >= 0 && output.size().toLong() + size <= 1_048_576L) {
+      require(size >= 0 && output.size().toLong() + size <= 32_000_000L) {
         "Ukuran request melebihi batas."
       }
       val chunk = ByteArray(size)
@@ -214,8 +215,9 @@ class NativeMediaBridge(context: Context) {
 
       method == "POST" && path == "/pdf/render" -> {
         val data = JSONObject(body.toString(Charsets.UTF_8))
-        val rendered = renderPdfPage(
-          sourcePath = data.getString("sourcePath"),
+        val pdfBytes = Base64.decode(data.getString("pdfBase64"), Base64.DEFAULT)
+        val rendered = renderPdfBytes(
+          pdfBytes = pdfBytes,
           pageIndex = data.getInt("pageIndex"),
           maxWidth = data.optInt("maxWidth", 1440),
           maxHeight = data.optInt("maxHeight", 1800),
@@ -318,53 +320,65 @@ class NativeMediaBridge(context: Context) {
    * be inside the app-private files/cache directories; no external process is
    * spawned and the result is written to the private native-media cache.
    */
-  fun renderPdfPage(
-    sourcePath: String,
+  fun renderPdfBytes(
+    pdfBytes: ByteArray,
     pageIndex: Int,
     maxWidth: Int = 1440,
     maxHeight: Int = 1800,
   ): PdfPageResult {
     check(!closed.get()) { "NativeMediaBridge sudah ditutup." }
+    require(pdfBytes.isNotEmpty() && pdfBytes.size <= 20 * 1024 * 1024) {
+      "Ukuran PDF di luar batas 20 MB."
+    }
     require(pageIndex >= 0) { "Indeks halaman PDF tidak valid." }
     require(maxWidth in 320..2048 && maxHeight in 320..2048) { "Dimensi render PDF di luar batas." }
-    val source = resolveAppFile(sourcePath)
-    val descriptor = ParcelFileDescriptor.open(source, ParcelFileDescriptor.MODE_READ_ONLY)
+
+    // Never accept a filesystem path from the Node/WhatsApp request. The
+    // native side creates an unpredictable private file and owns its lifetime.
+    val source = File(mediaDir, "pdf-input-${UUID.randomUUID()}.pdf")
+    FileOutputStream(source).use { stream ->
+      stream.write(pdfBytes)
+      stream.flush()
+    }
     try {
-      val renderer = PdfRenderer(descriptor)
+      val descriptor = ParcelFileDescriptor.open(source, ParcelFileDescriptor.MODE_READ_ONLY)
       try {
-        val pageCount = renderer.pageCount
-        require(pageCount > 0 && pageIndex < pageCount) { "Halaman PDF tidak ditemukan." }
-        val page = renderer.openPage(pageIndex)
+        val renderer = PdfRenderer(descriptor)
         try {
-          val scale = min(maxWidth.toDouble() / page.width, maxHeight.toDouble() / page.height).coerceAtMost(2.0)
-          val width = (page.width * scale).toInt().coerceAtLeast(1)
-          val height = (page.height * scale).toInt().coerceAtLeast(1)
-          require(width.toLong() * height.toLong() <= 8_388_608L) { "Hasil render PDF terlalu besar." }
-          val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+          val pageCount = renderer.pageCount
+          require(pageCount > 0 && pageIndex < pageCount) { "Halaman PDF tidak ditemukan." }
+          val page = renderer.openPage(pageIndex)
           try {
-            bitmap.eraseColor(Color.WHITE)
-            page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-            val output = File(mediaDir, "pdf-page-${UUID.randomUUID()}.jpg")
-            FileOutputStream(output).use { stream ->
-              check(bitmap.compress(Bitmap.CompressFormat.JPEG, 88, stream)) {
-                "Gagal mengompres halaman PDF."
+            val scale = min(maxWidth.toDouble() / page.width, maxHeight.toDouble() / page.height).coerceAtMost(2.0)
+            val width = (page.width * scale).toInt().coerceAtLeast(1)
+            val height = (page.height * scale).toInt().coerceAtLeast(1)
+            require(width.toLong() * height.toLong() <= 8_388_608L) { "Hasil render PDF terlalu besar." }
+            val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+            try {
+              bitmap.eraseColor(Color.WHITE)
+              page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+              val output = File(mediaDir, "pdf-page-${UUID.randomUUID()}.jpg")
+              FileOutputStream(output).use { stream ->
+                check(bitmap.compress(Bitmap.CompressFormat.JPEG, 88, stream)) {
+                  "Gagal mengompres halaman PDF."
+                }
+                stream.flush()
               }
-              stream.flush()
+              return PdfPageResult(output, pageCount, width, height)
+            } finally {
+              bitmap.recycle()
             }
-            return PdfPageResult(output, pageCount, width, height)
-          } catch (error: Throwable) {
-            throw error
           } finally {
-            bitmap.recycle()
+            page.close()
           }
         } finally {
-          page.close()
+          renderer.close()
         }
       } finally {
-        renderer.close()
+        runCatching { descriptor.close() }
       }
     } finally {
-      runCatching { descriptor.close() }
+      runCatching { source.delete() }
     }
   }
 
