@@ -250,6 +250,13 @@ async function handler(m, { sock }) {
         }
         await sock.relayMessage(msg.key.remoteJid, msg.message, { messageId: msg.key.id })
       }
+      if (result.mp3.length) {
+        const audio = await downloadToTemp(result.mp3[0], { maxBytes: MAX_AUDIO_BYTES, extension: 'mp3' })
+        tempFiles.push(audio.filePath)
+        await sock.sendMessage(m.chat, {
+          audio: { url: audio.filePath }, mimetype: 'audio/mpeg'
+        }, { quoted: m })
+      }
       await m.react('✅')
       return
     }
