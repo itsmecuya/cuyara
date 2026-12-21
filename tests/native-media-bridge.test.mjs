@@ -728,6 +728,17 @@ test("PDF tools use Android PdfRenderer and the shared FFmpeg image backend inst
   assert.match(processor, /maxPixels = 0/);
 });
 
+test("IG Story uses Android-native image layers and circular avatar clipping when N-API Canvas is unavailable", async () => {
+  const fs = await import("node:fs");
+  const source = fs.readFileSync("plugins/canvas/igstory.js", "utf8");
+  assert.match(source, /async function generateNativeIgStory/);
+  assert.match(source, /renderNativeCanvasScene/);
+  assert.match(source, /clipCircle:\s*true/);
+  assert.match(source, /MAIN_PHOTO_ZONE/);
+  assert.match(source, /await readFile\(nativeOutput\)/);
+  assert.match(source, /return generateNativeIgStory/);
+});
+
 test("IQC has an Android-native fallback that renders a reaction bar, message bubble, and context menu", async () => {
   const fs = await import("node:fs");
   const source = fs.readFileSync("plugins/canvas/iqc.js", "utf8");
