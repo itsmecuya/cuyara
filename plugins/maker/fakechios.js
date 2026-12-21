@@ -9,7 +9,8 @@
 import path from "node:path";
 import fs from "node:fs";
 import axios from "axios";
-import { createCanvas, loadImage, GlobalFonts } from "@napi-rs/canvas";
+import { getCanvas } from '../../src/lib/system/canvas-loader.js';
+let createCanvas, loadImage, GlobalFonts;
 
 const pluginConfig = {
   name: "fakechios",
@@ -630,6 +631,7 @@ async function getAvatarBuffer(m, sock) {
 }
 
 async function handler(m, { sock, text, command, prefix } = {}) {
+  ({ createCanvas, loadImage, GlobalFonts } = await getCanvas());
   const p = prefix || m.prefix || ".";
   const cmd = String(command || m.command || "fakechios").toLowerCase();
   const isLight = cmd.endsWith("2");
