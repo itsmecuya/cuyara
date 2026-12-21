@@ -7,7 +7,7 @@
 ————–· 「 YT : @ITSME-CUYA 」·–————
  */
 import { ElysiaRuntime } from '../../src/lib/system/bridge.js'
-import { createCanvas, loadImage } from '@napi-rs/canvas';
+import { getCanvas } from '../../src/lib/system/canvas-loader.js';
 
   const pluginConfig = {
       name: 'fakeijazah',
@@ -38,6 +38,7 @@ import { createCanvas, loadImage } from '@napi-rs/canvas';
   }
 
   async function generateFakeIjazah(nama, gelar, universitas) {
+      const { createCanvas, loadImage } = await getCanvas();
       const tahun = new Date().getFullYear()
       const ijazahNo = 'IZH-' + Math.random().toString(36).substring(2, 10).toUpperCase()
       const svg = `
