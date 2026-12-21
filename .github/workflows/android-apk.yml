@@ -110,6 +110,19 @@ jobs:
             | last
             | .workflow_run.id // empty
           ' <<< "$ARTIFACTS")"
+
+          # GitHub's repository-wide artifact listing can omit a valid cross-run
+          # artifact for the workflow token even though the run-scoped endpoint
+          # exposes it. Fall back only to the verified, currently retained
+          # FFmpegKitNext build run and confirm its exact artifact before use.
+          if [[ -z "$RUN_ID" ]]; then
+            FALLBACK_RUN_ID="50699739564"
+            FALLBACK_ARTIFACTS="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${FALLBACK_RUN_ID}/artifacts")"
+            if jq -e '.artifacts[] | select(.name == "ffmpeg-kit-next-android-maven-arm64-v9.0.0" and .expired == false)' <<< "$FALLBACK_ARTIFACTS" >/dev/null; then
+              RUN_ID="$FALLBACK_RUN_ID"
+              echo "Repository artifact listing omitted the verified FFmpegKitNext artifact; using confirmed run $RUN_ID."
+            fi
+          fi
           if [[ -z "$RUN_ID" ]]; then
             echo "::error::No unexpired verified FFmpegKitNext ARM64 + libwebp artifact is available. Run the dedicated FFmpegKitNext workflow first."
             exit 1
