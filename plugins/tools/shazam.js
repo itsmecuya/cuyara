@@ -13,6 +13,8 @@ import { constants } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { lookup } from 'node:dns/promises';
+import { isIP } from 'node:net';
 
 const pluginConfig = {
     name: "shazam",
@@ -375,6 +377,92 @@ const pluginConfig = {
     return res.json();
   }
 
+  const MAX_REMOTE_AUDIO_BYTES = 25 * 1024 * 1024;
+  const MAX_REDIRECTS = 3;
+
+  function isPublicAddress(address) {
+    if (isIP(address) === 4) {
+      const p = address.split('.').map(Number);
+      const [a, b] = p;
+      return !(a === 0 || a === 10 || a === 127 || a >= 224 ||
+        (a === 100 && b >= 64 && b <= 127) ||
+        (a === 169 && b === 254) ||
+        (a === 172 && b >= 16 && b <= 31) ||
+        (a === 192 && b === 168) ||
+        (a === 192 && b === 0 && p[2] === 0) ||
+        (a === 198 && (b === 18 || b === 19)));
+    }
+    if (isIP(address) === 6) {
+      const value = address.toLowerCase();
+      if (value.startsWith('::ffff:')) {
+        const mapped = value.slice(7);
+        if (isIP(mapped) === 4) return isPublicAddress(mapped);
+        return false;
+      }
+      return !(value === '::' || value === '::1' ||
+        value.startsWith('fc') || value.startsWith('fd') ||
+        /^fe[89ab]/.test(value) || value.startsWith('ff'));
+    }
+    return false;
+  }
+
+  async function validateRemoteAudioUrl(raw) {
+    let url;
+    try { url = new URL(raw); } catch { throw new Error('URL audio tidak valid'); }
+    if (url.protocol !== 'https:' || url.username || url.password ||
+        !url.hostname || url.hostname === 'localhost' ||
+        url.hostname.endsWith('.localhost') || url.hostname.endsWith('.local')) {
+      throw new Error('URL audio harus HTTPS publik dan tidak boleh memakai kredensial');
+    }
+    const literal = isIP(url.hostname);
+    const addresses = literal ? [{ address: url.hostname }] : await lookup(url.hostname, { all: true, verbatim: true });
+    if (!addresses.length || addresses.some(({ address }) => !isPublicAddress(address))) {
+      throw new Error('URL audio mengarah ke alamat jaringan privat atau tidak valid');
+    }
+    return url;
+  }
+
+  async function downloadRemoteAudio(rawUrl, destination) {
+    let url = await validateRemoteAudioUrl(rawUrl);
+    for (let redirect = 0; redirect <= MAX_REDIRECTS; redirect++) {
+      const response = await fetch(url, {
+        headers: { 'User-Agent': 'Mozilla/5.0', Accept: 'audio/*,video/*,application/octet-stream;q=0.8' },
+        redirect: 'manual',
+        signal: AbortSignal.timeout(15000),
+      });
+      if ([301, 302, 303, 307, 308].includes(response.status)) {
+        const location = response.headers.get('location');
+        if (!location || redirect === MAX_REDIRECTS) throw new Error('Redirect URL audio terlalu banyak atau tidak valid');
+        url = await validateRemoteAudioUrl(new URL(location, url).href);
+        continue;
+      }
+      if (!response.ok) throw new Error(`download HTTP ${response.status}`);
+      const declared = Number(response.headers.get('content-length') || 0);
+      if (declared > MAX_REMOTE_AUDIO_BYTES) throw new Error('Ukuran audio dari URL melebihi batas 25 MB');
+      if (!response.body) throw new Error('Server tidak mengirim data audio');
+      const reader = response.body.getReader();
+      const chunks = [];
+      let total = 0;
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          total += value.byteLength;
+          if (total > MAX_REMOTE_AUDIO_BYTES) {
+            await reader.cancel();
+            throw new Error('Ukuran audio dari URL melebihi batas 25 MB');
+          }
+          chunks.push(Buffer.from(value));
+        }
+      } finally {
+        reader.releaseLock();
+      }
+      await writeFile(destination, Buffer.concat(chunks, total), { flag: 'wx' });
+      return;
+    }
+    throw new Error('Tidak dapat mengunduh URL audio');
+  }
+
   async function recognize(input, opts = {}) {
     const {
       offset = 0,
@@ -391,13 +479,8 @@ const pluginConfig = {
 
     try {
       if (isUrl) {
-        const res = await fetch(input, {
-          headers: { 'User-Agent': 'Mozilla/5.0' },
-          redirect: 'follow',
-        });
-        if (!res.ok) throw new Error(`download HTTP ${res.status}`);
-        tmp = join(tmpdir(), `shazam-${Date.now()}.bin`);
-        await writeFile(tmp, Buffer.from(await res.arrayBuffer()));
+        tmp = join(tmpdir(), `shazam-${randomUUID()}.bin`);
+        await downloadRemoteAudio(input, tmp);
         path = tmp;
       } else {
         await access(input, constants.R_OK);
