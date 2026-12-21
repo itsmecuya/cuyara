@@ -129,9 +129,9 @@ async function handler(m, { conn, args, usedPrefix, command }) {
           }
 
           let targetUrl = args[0];
-          if (!/^https?:\/\//i.test(targetUrl)) {
-              targetUrl = 'https://' + targetUrl;
-          }
+          if (!/^https:\/\//i.test(targetUrl)) targetUrl = 'https://' + targetUrl;
+          targetUrl = await assertPublicUrl(targetUrl);
+          if (targetUrl.length > 2048) throw new Error('URL terlalu panjang.');
 
           const selectedDevice = (args[1] && DEVICE_PRESETS[args[1].toLowerCase()])
               ? args[1].toLowerCase()
