@@ -562,7 +562,7 @@ class NativeMediaBridge(context: Context) {
             require(sourceWidth.toLong() * sourceHeight.toLong() <= 268_435_456L) {
               "Image layer $index melampaui batas 268 megapiksel."
             }
-            val targetMax = (maxOf(w, h).toInt().coerceAtLeast(1) * 2).coerceAtMost(8192)
+            val targetMax = (maxOf(w, h).toInt().coerceAtLeast(1) * 2).coerceAtMost(4096)
             var sampleSize = 1
             while (sourceWidth / sampleSize > targetMax || sourceHeight / sampleSize > targetMax) {
               sampleSize *= 2
