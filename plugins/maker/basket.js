@@ -48,9 +48,7 @@ const te = ElysiaRuntime.te;
   }
 
   async function handler(m, { sock }) {
-  await ensureCanvas()
-    await loadFont();
-    const text = m.text?.trim();
+  const text = m.text?.trim();
 
     if (!text) {
       return m.reply(`⚠️ Harap masukkan teksnya!\nContoh: \`${m.prefix}${m.command} Fauzan\``);
@@ -60,6 +58,8 @@ const te = ElysiaRuntime.te;
       return m.reply("⚠️ Nama terlalu panjang! Maksimal 25 karakter.");
     }
 
+    await ensureCanvas();
+    await loadFont();
     await m.react("🕕");
 
     try {

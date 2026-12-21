@@ -8,6 +8,7 @@ import {
   getNativeMediaCapabilities,
   isNativeMediaBridgeConfigured,
   renderNativeStickerCanvas,
+  renderNativeCanvasScene,
   renderNativePdfPage,
 } from "../src/lib/system/native-media-bridge.js";
 
@@ -24,6 +25,10 @@ test("Android media bridge is unavailable without JNI-injected loopback credenti
     );
     await assert.rejects(
       renderNativeStickerCanvas({ width: 256, height: 256 }),
+      (error) => error.code === "CUYARA_MEDIA_BRIDGE_UNAVAILABLE",
+    );
+    await assert.rejects(
+      renderNativeCanvasScene({ width: 640, height: 640, layers: [{ type: "text", text: "CUYARA" }] }),
       (error) => error.code === "CUYARA_MEDIA_BRIDGE_UNAVAILABLE",
     );
     await assert.rejects(
@@ -117,6 +122,15 @@ test("Android Kotlin and JNI sources expose only authenticated loopback media ro
   assert.match(kotlin, /InetAddress\.getByName\("127\.0\.0\.1"\)/);
   assert.match(kotlin, /x-cuyara-media-token/);
   assert.match(kotlin, /\/canvas\/render/);
+  assert.ok(kotlin.includes("/canvas/scene"));
+  assert.ok(kotlin.includes("fun renderCanvasScene("));
+  assert.match(kotlin, /clipCircle/);
+  assert.match(kotlin, /inJustDecodeBounds = true/);
+  assert.match(kotlin, /inSampleSize = sampleSize/);
+  assert.match(kotlin, /sourceWidth in 1\.\.32768/);
+  assert.match(kotlin, /coerceAtMost\(4096\)/);
+  assert.match(kotlin, /268_435_456L/);
+  assert.match(kotlin, /canvas\.clipPath\(clip\)/);
   assert.match(kotlin, /\/pdf\/render/);
   assert.match(kotlin, /PdfRenderer\(descriptor\)/);
   assert.match(kotlin, /androidPdfRenderer/);
@@ -686,16 +700,18 @@ test("Android cold start keeps native loading off UI thread and retries slow ser
 });
 
 
-test("Timothy Canvas falls back to Android Bitmap/Canvas when the optional N-API binding fails", async () => {
+test("Timothy Canvas uses a positioned native scene when N-API Canvas is unavailable", async () => {
   const fs = await import("node:fs");
   const source = fs.readFileSync("src/lib/features/timothy-canvas.cjs", "utf8");
   assert.match(source, /native-media-bridge\.js/);
-  assert.match(source, /renderNativeStickerCanvas/);
-  assert.match(source, /getRuntimeTempDir\('tmp'\)/);
-  assert.match(source, /sourceImagePath:\s*templatePath/);
-  assert.ok(source.includes(String.raw`split(/\s+/)`));
-  assert.ok(source.includes(String.raw`lines.join('\n')`));
-  assert.match(source, /Canvas Timothy tidak dapat dimuat/);
+  assert.match(source, /renderNativeCanvasScene/);
+  assert.match(source, /getRuntimeTempDir\(['"]tmp['"]\)/);
+  assert.match(source, /type:\s*['"]image['"],\s*path:\s*templatePath/);
+  assert.match(source, /headlineLines/);
+  assert.match(source, /shadowColor:\s*['"]#00b4ff['"]/);
+  assert.match(source, /descriptionLines/);
+  assert.ok(source.includes("x: 73, y: headlineY, width: 450, height: 399"));
+  assert.ok(source.includes("fontSize: headlineFontSize, lineHeight: headlineLineHeight"));
 });
 
 test("PDF tools use Android PdfRenderer and the shared FFmpeg image backend instead of missing native binaries", async () => {
@@ -718,3 +734,101 @@ test("PDF tools use Android PdfRenderer and the shared FFmpeg image backend inst
   assert.match(processor, /inputArgs = \[\]/);
   assert.match(processor, /maxPixels = 0/);
 });
+
+test("IG Story uses Android-native image layers and circular avatar clipping when N-API Canvas is unavailable", async () => {
+  const fs = await import("node:fs");
+  const source = fs.readFileSync("plugins/canvas/igstory.js", "utf8");
+  assert.match(source, /async function generateNativeIgStory/);
+  assert.match(source, /renderNativeCanvasScene/);
+  assert.match(source, /clipCircle:\s*true/);
+  assert.match(source, /MAIN_PHOTO_ZONE/);
+  assert.match(source, /await readFile\(nativeOutput\)/);
+  assert.match(source, /return generateNativeIgStory/);
+});
+
+test("IQC has an Android-native fallback that renders a reaction bar, message bubble, and context menu", async () => {
+  const fs = await import("node:fs");
+  const source = fs.readFileSync("plugins/canvas/iqc.js", "utf8");
+  assert.match(source, /async function generateNativeIQC/);
+  assert.match(source, /renderNativeCanvasScene/);
+  assert.match(source, /const menuItems = \[/);
+  assert.match(source, /const messageLines = wrap\(targetText/);
+  assert.match(source, /readFile\(outputPath\)/);
+  assert.match(source, /unlink\(outputPath\)/);
+});
+
+test("native IQC renderer returns a non-empty image buffer from the authenticated Android scene bridge", async () => {
+  const fs = await import("node:fs");
+  const os = await import("node:os");
+  const path = await import("node:path");
+  const { generateNativeIQC } = await import("../plugins/canvas/iqc.js");
+  const oldPort = process.env.CUYARA_MEDIA_BRIDGE_PORT;
+  const oldToken = process.env.CUYARA_MEDIA_BRIDGE_TOKEN;
+  const originalFetch = globalThis.fetch;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cuyara-iqc-native-test-"));
+  const outputPath = path.join(dir, "native-iqc.png");
+  fs.writeFileSync(outputPath, Buffer.alloc(2048, 7));
+  process.env.CUYARA_MEDIA_BRIDGE_PORT = "43213";
+  process.env.CUYARA_MEDIA_BRIDGE_TOKEN = "d".repeat(48);
+  let request;
+  globalThis.fetch = async (url, options = {}) => {
+    request = { url: String(url), options };
+    return { ok: true, status: 200, json: async () => ({ ok: true, path: outputPath }) };
+  };
+  try {
+    const result = await generateNativeIQC("Pesan uji CUYARA native renderer", "12.34", {});
+    assert.equal(result.success, true);
+    assert.equal(result.mimeType, "image/png");
+    assert.ok(result.image.length >= 1024);
+    assert.ok(request.url.endsWith("/canvas/scene"));
+    assert.equal(request.options.headers["x-cuyara-media-token"], "d".repeat(48));
+    const payload = JSON.parse(request.options.body);
+    assert.ok(payload.layers.some(layer => layer.type === "roundrect" && layer.color === "#272b2a"));
+    assert.ok(payload.layers.some(layer => layer.type === "text" && layer.text.includes("Pesan uji CUYARA")));
+    assert.ok(payload.layers.some(layer => layer.type === "text" && layer.text === "Hapus"));
+    assert.equal(fs.existsSync(outputPath), false, "temporary native output must be removed after reading");
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (oldPort === undefined) delete process.env.CUYARA_MEDIA_BRIDGE_PORT;
+    else process.env.CUYARA_MEDIA_BRIDGE_PORT = oldPort;
+    if (oldToken === undefined) delete process.env.CUYARA_MEDIA_BRIDGE_TOKEN;
+    else process.env.CUYARA_MEDIA_BRIDGE_TOKEN = oldToken;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("structured Canvas scene validates layers and sends them to the authenticated native renderer", async () => {
+  const oldPort = process.env.CUYARA_MEDIA_BRIDGE_PORT;
+  const oldToken = process.env.CUYARA_MEDIA_BRIDGE_TOKEN;
+  const originalFetch = globalThis.fetch;
+  process.env.CUYARA_MEDIA_BRIDGE_PORT = "43212";
+  process.env.CUYARA_MEDIA_BRIDGE_TOKEN = "c".repeat(48);
+  const requests = [];
+  globalThis.fetch = async (url, options = {}) => {
+    requests.push({ url: String(url), options });
+    return { ok: true, status: 200, json: async () => ({ ok: true, path: "/data/user/0/com.cuyara.pro/cache/cuyara-native-media/scene-test.png" }) };
+  };
+  try {
+    await assert.rejects(renderNativeCanvasScene({ width: 0, height: 512, layers: [{ type: "text", text: "x" }] }), TypeError);
+    await assert.rejects(renderNativeCanvasScene({ width: 512, height: 512, layers: [] }), TypeError);
+    await assert.rejects(renderNativeCanvasScene({ width: 512, height: 512, layers: [{ type: "script", text: "bad" }] }), TypeError);
+    const layers = [
+      { type: "rect", x: 0, y: 0, width: 512, height: 512, color: "#111111" },
+      { type: "text", x: 24, y: 80, width: 464, height: 220, text: "CUYARA\\nVisionary", fontSize: 44, bold: true, align: "center", verticalAlign: "center", color: "#ffffff", strokeColor: "#220044", strokeWidth: 2, shadowRadius: 4 }
+    ];
+    const output = await renderNativeCanvasScene({ width: 512, height: 512, backgroundColor: 0, layers });
+    assert.ok(output.endsWith("scene-test.png"));
+    assert.equal(requests.length, 1);
+    assert.ok(requests[0].url.endsWith("/canvas/scene"));
+    assert.equal(requests[0].options.headers["x-cuyara-media-token"], "c".repeat(48));
+    const payload = JSON.parse(requests[0].options.body);
+    assert.deepEqual(payload.layers, layers);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (oldPort === undefined) delete process.env.CUYARA_MEDIA_BRIDGE_PORT;
+    else process.env.CUYARA_MEDIA_BRIDGE_PORT = oldPort;
+    if (oldToken === undefined) delete process.env.CUYARA_MEDIA_BRIDGE_TOKEN;
+    else process.env.CUYARA_MEDIA_BRIDGE_TOKEN = oldToken;
+  }
+});
+

@@ -12,7 +12,12 @@ on:
       - "package.json"
       - "package-lock.json"
       - "plugins/sticker/**"
+      - "plugins/canvas/**"
       - "src/lib/system/elysia-engine.js"
+      - "src/lib/system/native-media-bridge.js"
+      - "src/lib/features/timothy-canvas.cjs"
+      - "android/app/**"
+      - ".github/workflows/plugin-runtime-regression.yml"
   push:
     branches: [main]
     paths:

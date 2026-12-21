@@ -62,9 +62,7 @@ const te = ElysiaRuntime.te;
   }
 
   async function handler(m, { sock }) {
-  await ensureCanvas()
-    await loadFont();
-    const input = m.text?.trim();
+  const input = m.text?.trim();
 
     if (!input) {
       return m.reply(`⚠️ Harap masukkan nama!\nContoh: \`${m.prefix}${m.command} Fauzan | Guild | rand\``);
@@ -84,6 +82,8 @@ const te = ElysiaRuntime.te;
       return m.reply(`⚠️ Background tidak valid! Pilih angka 1–${backgroundList.length} atau 'rand'.`);
     }
 
+    await ensureCanvas();
+    await loadFont();
     await m.react("🕕");
 
     try {

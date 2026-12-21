@@ -38,9 +38,7 @@ const te = ElysiaRuntime.te;
   }
 
   async function handler(m, { sock }) {
-  ({ createCanvas, loadImage, GlobalFonts } = await getCanvas());
-    await loadFont();
-    const name = m.text?.trim();
+  const name = m.text?.trim();
 
     if (!name) {
       return m.reply(`⚠️ Harap masukkan namanya!\nContoh: \`${m.prefix}${m.command} Fauzan\``);
@@ -50,6 +48,8 @@ const te = ElysiaRuntime.te;
       return m.reply(`⚠️ Nama terlalu panjang! Maksimal 50 huruf.`);
     }
 
+    ({ createCanvas, loadImage, GlobalFonts } = await getCanvas());
+    await loadFont();
     await m.react("🕕");
 
     try {

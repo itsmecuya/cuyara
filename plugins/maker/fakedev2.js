@@ -70,9 +70,7 @@ const te = ElysiaRuntime.te;
   }
 
   async function handler(m, { sock }) {
-  ({ createCanvas, loadImage, GlobalFonts } = await getCanvas());
-    await loadFont();
-    const text = m.text?.trim();
+  const text = m.text?.trim();
     if (!text) {
       return m.reply(`⚠️ Harap masukkan teksnya!\nContoh: \`${m.prefix}${m.command} Halo\``);
     }
@@ -85,6 +83,8 @@ const te = ElysiaRuntime.te;
       return m.reply(`⚠️ Harap kirim atau reply foto dengan perintah \`${m.prefix}${m.command} <teks>\``);
     }
 
+    ({ createCanvas, loadImage, GlobalFonts } = await getCanvas());
+    await loadFont();
     await m.react("🕕");
 
     try {
