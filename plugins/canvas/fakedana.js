@@ -1,3 +1,15 @@
+import { tryGetCanvas } from '../../src/lib/system/canvas-loader.js'
+
+let createCanvas = null
+let loadImage = null
+let GlobalFonts = null
+async function ensureCanvas() {
+  if (createCanvas) return
+  const canvasModule = await tryGetCanvas()
+  if (!canvasModule) throw new Error('Canvas native dependency tidak tersedia pada perangkat ini.')
+  createCanvas = canvasModule.createCanvas; loadImage = canvasModule.loadImage; GlobalFonts = canvasModule.GlobalFonts
+  try { GlobalFonts.registerFromPath(process.cwd() + '/assets/fonts/Epep.ttf', 'CartoonVibes') } catch (e) { console.warn('[fakedana] font assets/fonts/Epep.ttf tidak ditemukan, pakai font bawaan') }
+}
 /**
 ———–·「 Information 」·–———
 ✧ bot name: CUYARA Automation
@@ -6,13 +18,7 @@
 ✧ channel: https://whatsapp.com/channel/0029Vb9lh6PC6Zvq7Mq3H40d
 ————–· 「 YT : @ITSME-CUYA 」·–————
  */
-import { createCanvas, loadImage, GlobalFonts } from '@napi-rs/canvas'
 import te from '../../src/lib/core/error.js'
-try {
-  GlobalFonts.registerFromPath(process.cwd() + '/assets/fonts/Epep.ttf', 'CartoonVibes')
-} catch (e) {
-  console.warn('[fakedana] font assets/fonts/Epep.ttf tidak ditemukan, pakai font bawaan')
-}
 
 async function generate(angka) {
   const bg = await loadImage('https://raw.githubusercontent.com/uploader762/dat3/main/uploads/9c18e0-1772932032348.jpg')
@@ -61,6 +67,7 @@ const pluginConfig = {
 }
 
 async function handler(m, { sock }) {
+  await ensureCanvas()
     const nominal = m.text
     if (!nominal) {
         return m.reply(`*FAKE DANA*\n\n\`Contoh: ${m.prefix}fakedana 10000\``)
