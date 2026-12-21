@@ -26,6 +26,10 @@ test("full plugin scan registers every valid JavaScript module with a callable c
     commandCollisions: diagnostics.commandCollisions.length,
     aliasCollisions: diagnostics.aliasCollisions.length,
   }));
+  console.log("PLUGIN_COLLISION_DETAILS " + JSON.stringify({
+    commandCollisions: diagnostics.commandCollisions,
+    aliasCollisions: diagnostics.aliasCollisions,
+  }));
 
   assert.ok(loaded >= 1200, `Expected at least 1200 registered plugins, got ${loaded}`);
   assert.equal(plugins.length, loaded);
