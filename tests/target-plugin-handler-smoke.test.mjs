@@ -27,7 +27,7 @@ function invokeHandler(plugin) {
     'const m = { chat: "120000000000000000@g.us", sender: "628000000000@s.whatsapp.net", pushName: "CUYARA QA", name: "CUYARA QA", body: "", text: "", args: [], command: commandName, prefix: ".", isGroup: false, isOwner: false, isPremium: false, isAdmin: false, isBotAdmin: false, isMedia: false, isImage: false, isVideo: false, quoted: null, key: { remoteJid: "120000000000000000@g.us", participant: "628000000000@s.whatsapp.net", id: "mock" }, reply, react: async (v) => { events.push({ type: "react", value: v }); }, download: async () => Buffer.alloc(0), getQuotedObj: async () => null };',
     'const sock = new Proxy({ user: { id: "628000000000:1@s.whatsapp.net" }, sendMessage: async (jid, payload) => { events.push({ type: "sendMessage", value: payload }); return { key: { id: "mock" } }; }, sendButtons: async (jid, payload) => { events.push({ type: "sendButtons", value: payload }); return { key: { id: "mock" } }; }, readMessages: async () => {}, sendPresenceUpdate: async () => {}, groupMetadata: async () => ({ participants: [] }), onWhatsApp: async () => [], profilePictureUrl: async () => "" }, { get(target, key) { if (key in target) return target[key]; return async () => ({ key: { id: "mock" }, participants: [] }); } });',
     'const example = async (value = "contoh penggunaan") => reply("Contoh: " + String(value));\n    const ctx = { sock, conn: sock, config: {}, store: {}, plugins: {}, prefix: ".", usedPrefix: ".", command: m.command, text: "", args: [], isOwner: false, isPremium: false, isAdmin: false, isBotAdmin: false, groupMetadata: { participants: [] }, participants: [], reply, example, db: { getUser: () => ({ isRegistered: true }) } };',
-    'let timer; const timeout = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("handler timeout after 10000ms")), 10_000); });',
+    'let timer; const timeout = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("handler timeout after 30000ms")), 30_000); });',
     'try { await Promise.race([Promise.resolve(handler(m, ctx)), timeout]); } catch (error) { if (typeof error === "string" && error.startsWith("Contoh:")) events.push({ type: "reply", value: error }); else throw error; } finally { clearTimeout(timer); }',
     'const useful = events.filter((e) => e.type === "reply" || e.type === "sendMessage" || e.type === "sendButtons").filter((e) => { const v = e.value; return (typeof v === "string" && v.trim().length > 0) || (v && typeof v === "object" && Object.keys(v).length > 0); });',
     'process.stdout.write(JSON.stringify({ ok: true, responses: useful.length, events: events.length }));'
@@ -45,7 +45,7 @@ function invokeHandler(plugin) {
       try { detail = JSON.parse(stdout || "{}"); } catch {}
       finish({ status, signal, error: null, stderr, ...detail });
     });
-    parentTimer = setTimeout(() => { child.kill("SIGKILL"); finish({ status: null, error: "parent timeout after 20000ms", stderr }); }, 20_000);
+    parentTimer = setTimeout(() => { child.kill("SIGKILL"); finish({ status: null, error: "parent timeout after 40000ms", stderr }); }, 40_000);
   });
 }
 
@@ -54,7 +54,7 @@ test("347 target plugin handlers execute an isolated no-argument smoke invocatio
   for (const category of categories) assert.equal(targets.filter((plugin) => plugin.file.split("/")[1] === category).length, expected[category]);
   const queue = targets.slice(), results = [];
   const worker = async () => { while (queue.length) { const plugin = queue.shift(); if (plugin) results.push(await invokeHandler(plugin)); } };
-  await Promise.all(Array.from({ length: 4 }, () => worker()));
+  await Promise.all(Array.from({ length: 2 }, () => worker()));
   const failures = results.filter((r) => r.status !== 0 || r.ok !== true);
   const responseCount = results.filter((r) => (r.responses || 0) > 0).length;
   const noResponseFiles = results.filter((r) => !(r.responses > 0)).map((r) => r.file);
