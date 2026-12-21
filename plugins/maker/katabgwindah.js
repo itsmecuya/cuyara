@@ -8,7 +8,8 @@
  */
 import { ElysiaRuntime } from '../../src/lib/system/bridge.js'
 import axios from 'axios'
-import { createCanvas, loadImage, GlobalFonts } from '@napi-rs/canvas'
+import { getCanvas } from '../../src/lib/system/canvas-loader.js';
+let createCanvas, loadImage, GlobalFonts;
 
 const te = ElysiaRuntime.te;
 
@@ -43,6 +44,7 @@ const te = ElysiaRuntime.te;
   }
 
   async function handler(m, { sock }) {
+  ({ createCanvas, loadImage, GlobalFonts } = await getCanvas());
       const content = m.text?.trim()
       if (!content) {
           return m.reply(`✏️ *CATATAN*\n\nMasukkan teks yang mau ditulis.\n\nContoh:\n${m.prefix}${pluginConfig.name} ${pluginConfig.example.split(' ').slice(1).join(' ')}`)
