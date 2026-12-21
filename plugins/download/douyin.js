@@ -57,8 +57,18 @@ async function boundedJson(response) {
 
 async function getSessionAndToken() {
   const response = await fetch(BASE + '/', { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(20_000) })
-  const html = await response.text()
-  if (!response.ok || Buffer.byteLength(html) > MAX_PROVIDER_BYTES) throw new Error('Halaman provider tidak valid atau terlalu besar.')
+  if (!response.ok) throw new Error(`Halaman provider gagal (HTTP ${response.status}).`)
+  const declared = Number(response.headers.get('content-length') || 0)
+  if (declared > MAX_PROVIDER_BYTES) throw new Error('Halaman provider melebihi batas 2 MB.')
+  if (!response.body) throw new Error('Halaman provider kosong.')
+  const chunks = []
+  let size = 0
+  for await (const chunk of response.body) {
+    size += chunk.length
+    if (size > MAX_PROVIDER_BYTES) throw new Error('Halaman provider melebihi batas 2 MB.')
+    chunks.push(Buffer.from(chunk))
+  }
+  const html = Buffer.concat(chunks).toString('utf8')
   const cookie = parseCookies(response.headers.getSetCookie?.() || [])
   const match = html.match(/id="token"[^>]*value="([^"]+)"/)
   if (!match) throw new Error('Token provider tidak ditemukan.')
