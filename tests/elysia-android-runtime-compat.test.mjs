@@ -12,7 +12,9 @@ test("Elysia compatibility sticker helper does not depend on desktop Sharp", () 
   assert.match(engine, /subarray\(8, 12\)\.toString\(['"]ascii['"]\) === ['"]WEBP['"]/);\n  assert.match(engine, /getRuntimeTempDir\(['"]tmp['"]\)/);\n  assert.match(engine, /createBioResultFile\(results\)[\\s\\S]*?fs\.mkdirSync\(tempDir, \{ recursive: true \}\)/);
 });
 
-test("Android compatibility scanner catches dynamic imports of stripped native packages", () => {
-  assert.match(compatibility, /dynamicPattern/);
-  assert.match(compatibility, /dynamicPattern\.test\(source\)/);
+test("Android compatibility scanner distinguishes eager imports from lazy command-time imports", () => {
+  assert.match(compatibility, /eagerPattern\\.test\\(source\\)/);
+  assert.match(compatibility, /commonJsPattern\\.test\\(source\\)/);
+  assert.doesNotMatch(compatibility, /dynamicPattern\\.test\\(source\\)/);
+  assert.match(compatibility, /Dynamic import\\(\\) is intentionally excluded/);
 });
