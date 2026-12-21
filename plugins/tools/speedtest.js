@@ -38,15 +38,25 @@ function runSpeedtest() {
         let stdout = '';
         let stderr = '';
         let settled = false;
+        let totalOutputBytes = 0;
         const finish = (error, result) => {
             if (settled) return;
             settled = true;
             clearTimeout(timer);
             error ? reject(error) : resolve(result);
         };
-        const appendBounded = (current, chunk) => (current + chunk.toString()).slice(0, SPEEDTEST_OUTPUT_LIMIT);
-        child.stdout.on('data', chunk => { stdout = appendBounded(stdout, chunk); });
-        child.stderr.on('data', chunk => { stderr = appendBounded(stderr, chunk); });
+        const consumeOutput = (target, chunk) => {
+            totalOutputBytes += chunk.length;
+            if (totalOutputBytes > SPEEDTEST_OUTPUT_LIMIT) {
+                child.kill('SIGKILL');
+                finish(new Error('Output speedtest melebihi batas 16 KB'));
+                return;
+            }
+            if (target === 'stdout') stdout += chunk.toString();
+            else stderr += chunk.toString();
+        };
+        child.stdout.on('data', chunk => consumeOutput('stdout', chunk));
+        child.stderr.on('data', chunk => consumeOutput('stderr', chunk));
         child.once('error', error => finish(new Error(`speedtest-cli tidak tersedia: ${error.message}`)));
         child.once('close', code => code === 0
             ? finish(null, { stdout: stdout.trim(), stderr: stderr.trim() })
