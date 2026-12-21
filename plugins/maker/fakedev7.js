@@ -9,7 +9,8 @@
 import { ElysiaRuntime } from '../../src/lib/system/bridge.js'
 import axios from 'axios'
 import FormData from 'form-data'
-import * as _canvas from '@napi-rs/canvas'
+import { getCanvas } from '../../src/lib/system/canvas-loader.js';
+let _canvas;
 
 const te = ElysiaRuntime.te;
 const defaultAvatar = ElysiaRuntime.defaultAvatar;
@@ -31,6 +32,7 @@ const defaultAvatar = ElysiaRuntime.defaultAvatar;
   };
 
   async function handler(m, { sock }) {
+  _canvas = await getCanvas();
     const name = m.text?.trim();
     if (!name) {
       return m.reply(`🎮 *ꜰᴀᴋᴇ ᴅᴇᴠᴇʟᴏᴘᴇʀ 7*\n\n> Masukkan nama untuk profile\n\n*ᴄᴀʀᴀ ᴘᴀᴋᴀɪ:*\n> 1. Kirim foto + caption \`${m.prefix}fakedev7 <nama>\`\n> 2. Reply foto dengan \`${m.prefix}fakedev7 <nama>\``);
