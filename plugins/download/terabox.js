@@ -108,7 +108,7 @@ async function handler(m, { sock }) {
     if (result.stream_url && result.stream_url.endsWith(".m3u8")) {
       const outputFile = `${tmpFile}.mp4`
       await runFfmpeg(
-        ["-y", "-i", result.stream_url, "-c", "copy", "-bsf:a", "aac_adtstoasc", outputFile],
+        ["-y", "-i", result.stream_url, "-c", "copy", "-bsf:a", "aac_adtstoasc", "-fs", String(MAX_FILE_BYTES), outputFile],
         { timeoutMs: DOWNLOAD_TIMEOUT_MS },
       )
       const outputStat = await fs.promises.stat(outputFile)
