@@ -8,6 +8,7 @@ import {
   getNativeMediaCapabilities,
   isNativeMediaBridgeConfigured,
   renderNativeStickerCanvas,
+  renderNativePdfPage,
 } from "../src/lib/system/native-media-bridge.js";
 
 test("Android media bridge is unavailable without JNI-injected loopback credentials", async () => {
@@ -23,6 +24,10 @@ test("Android media bridge is unavailable without JNI-injected loopback credenti
     );
     await assert.rejects(
       renderNativeStickerCanvas({ width: 256, height: 256 }),
+      (error) => error.code === "CUYARA_MEDIA_BRIDGE_UNAVAILABLE",
+    );
+    await assert.rejects(
+      renderNativePdfPage({ sourcePath: "/tmp/test.pdf", pageIndex: 0 }),
       (error) => error.code === "CUYARA_MEDIA_BRIDGE_UNAVAILABLE",
     );
   } finally {
@@ -112,6 +117,9 @@ test("Android Kotlin and JNI sources expose only authenticated loopback media ro
   assert.match(kotlin, /InetAddress\.getByName\("127\.0\.0\.1"\)/);
   assert.match(kotlin, /x-cuyara-media-token/);
   assert.match(kotlin, /\/canvas\/render/);
+  assert.match(kotlin, /\/pdf\/render/);
+  assert.match(kotlin, /PdfRenderer\(descriptor\)/);
+  assert.match(kotlin, /androidPdfRenderer/);
   assert.match(kotlin, /\/ffmpeg\/exec/);
   assert.match(bridge, /mediaEndpoint\.port/);
   assert.match(bridge, /mediaEndpoint\.token/);
@@ -684,4 +692,21 @@ test("Timothy Canvas falls back to Android Bitmap/Canvas when the optional N-API
   assert.ok(source.includes(String.raw`split(/\s+/)`));
   assert.ok(source.includes(String.raw`lines.join('\n')`));
   assert.match(source, /Canvas Timothy tidak dapat dimuat/);
+});
+
+test("PDF tools use Android PdfRenderer and the shared FFmpeg image backend instead of missing native binaries", async () => {
+  const fs = await import("node:fs");
+  const pdf2img = fs.readFileSync("plugins/tools/pdf2img.js", "utf8");
+  const img2pdf = fs.readFileSync("plugins/tools/img2pdf.js", "utf8");
+  const processor = fs.readFileSync("src/lib/system/image-processor.js", "utf8");
+  assert.match(pdf2img, /renderNativePdfPage/);
+  assert.match(pdf2img, /isNativeMediaBridgeConfigured/);
+  assert.match(pdf2img, /getRuntimeTempDir/);
+  assert.match(pdf2img, /renderPdf\(tempPdfPath, outputPrefix, tempDir\)/);
+  assert.doesNotMatch(pdf2img, /readdirSync\('\/tmp'\)|path\.join\('\/tmp'/);
+  assert.match(img2pdf, /probeImageWithFfmpeg/);
+  assert.match(img2pdf, /processImageWithFfmpeg/);
+  assert.doesNotMatch(img2pdf, /import\(['"]sharp['"]\)|from ['"]sharp['"]/);
+  assert.match(processor, /inputArgs = \[\]/);
+  assert.match(processor, /maxPixels = 0/);
 });

@@ -9,6 +9,8 @@
 import { ElysiaRuntime } from '../../src/lib/system/bridge.js'
 const elysiaGlobal = ElysiaRuntime.elysiaGlobal;
 import { spawn } from 'node:child_process'
+import { getRuntimeTempDir } from '../../src/lib/system/runtime-env.js'
+import { isNativeMediaBridgeConfigured, renderNativePdfPage } from '../../src/lib/system/native-media-bridge.js'
 
 const pluginConfig = {
     name: "pdf2img",
@@ -35,7 +37,7 @@ const { downloadMediaMessage } = (await import('@rexxhayanasi/elaina-baileys'))
   const MAX_RENDER_BYTES = 50 * 1024 * 1024;
   const PDF_RENDER_TIMEOUT_MS = 60_000;
 
-  function renderPdf(inputPath, outputPattern) {
+  function renderPdf(inputPath, outputPattern, tempDir) {
       return new Promise((resolve, reject) => {
           const child = spawn('gs', [
               '-dNOPAUSE', '-dBATCH', '-dSAFER', '-dMaxBitmap=67108864', '-sDEVICE=jpeg', '-r120', '-dJPEGQ=75',
@@ -49,7 +51,7 @@ const { downloadMediaMessage } = (await import('@rexxhayanasi/elaina-baileys'))
               try {
                   const prefix = path.basename(outputPattern).replace('%d.jpg', '');
                   let total = 0;
-                  for (const name of fs.readdirSync('/tmp')) {
+                  for (const name of fs.readdirSync(tempDir)) {
                       if (!name.startsWith(prefix) || !name.endsWith('.jpg')) continue;
                       total += fs.statSync(path.join('/tmp', name)).size;
                       if (total > MAX_RENDER_BYTES) {
@@ -135,8 +137,10 @@ const { downloadMediaMessage } = (await import('@rexxhayanasi/elaina-baileys'))
       await reply(`⏳ *${toSmallCaps('Sedang mengekstrak halaman PDF menjadi gambar album, tunggu sebentar ya kak~')}*`);
 
       const id = Date.now() + '_' + Math.random().toString(36).substring(7);
-      const tempPdfPath = path.join('/tmp', `pdf_${id}.pdf`);
-      const outputPrefix = path.join('/tmp', `page_${id}_%d.jpg`);
+      const tempDir = getRuntimeTempDir('tmp');
+      fs.mkdirSync(tempDir, { recursive: true });
+      const tempPdfPath = path.join(tempDir, `pdf_${id}.pdf`);
+      const outputPrefix = path.join(tempDir, `page_${id}_%d.jpg`);
 
       try {
           const rawPdfMessage = qmsg.message || qmsg.msg || qmsg;
@@ -152,33 +156,62 @@ const { downloadMediaMessage } = (await import('@rexxhayanasi/elaina-baileys'))
 
           if (pdfBuffer.length > MAX_PDF_BYTES) throw new Error('Ukuran PDF melebihi batas 20 MB');
           fs.writeFileSync(tempPdfPath, pdfBuffer, { flag: 'wx' });
-          await renderPdf(tempPdfPath, outputPrefix);
 
-          const files = fs.readdirSync('/tmp')
-              .filter(f => f.startsWith(`page_${id}_`) && f.endsWith('.jpg'))
-              .sort((a, b) => {
-                  const numA = parseInt(a.replace(`page_${id}_`, '').replace('.jpg', ''), 10);
-                  const numB = parseInt(b.replace(`page_${id}_`, '').replace('.jpg', ''), 10);
-                  return numA - numB;
+          let pageBuffers = [];
+          if (isNativeMediaBridgeConfigured()) {
+              const firstPage = await renderNativePdfPage({
+                  sourcePath: tempPdfPath,
+                  pageIndex: 0,
+                  maxWidth: 1440,
+                  maxHeight: 1800,
               });
+              const totalPages = Number(firstPage.pageCount);
+              if (!Number.isInteger(totalPages) || totalPages < 1) throw new Error('Jumlah halaman PDF tidak valid.');
+              if (totalPages > MAX_PDF_PAGES) throw new Error(`PDF melebihi batas ${MAX_PDF_PAGES} halaman`);
+              let renderedBytes = 0;
+              const rendered = [firstPage];
+              for (let pageIndex = 1; pageIndex < totalPages; pageIndex++) {
+                  rendered.push(await renderNativePdfPage({
+                      sourcePath: tempPdfPath,
+                      pageIndex,
+                      maxWidth: 1440,
+                      maxHeight: 1800,
+                  }));
+              }
+              for (const item of rendered) {
+                  const filePath = item.path;
+                  const buf = fs.readFileSync(filePath);
+                  renderedBytes += buf.length;
+                  try { fs.unlinkSync(filePath); } catch {}
+                  if (renderedBytes > MAX_RENDER_BYTES) throw new Error('Total hasil gambar melebihi batas 50 MB');
+                  pageBuffers.push(buf);
+              }
+          } else {
+              await renderPdf(tempPdfPath, outputPrefix, tempDir);
+              const names = fs.readdirSync(tempDir)
+                  .filter(f => f.startsWith(`page_${id}_`) && f.endsWith('.jpg'))
+                  .sort((a, b) => {
+                      const numA = parseInt(a.replace(`page_${id}_`, '').replace('.jpg', ''), 10);
+                      const numB = parseInt(b.replace(`page_${id}_`, '').replace('.jpg', ''), 10);
+                      return numA - numB;
+                  });
+              if (names.length > MAX_PDF_PAGES) throw new Error(`PDF melebihi batas ${MAX_PDF_PAGES} halaman`);
+              let renderedBytes = 0;
+              for (const name of names) {
+                  const filePath = path.join(tempDir, name);
+                  const buf = fs.readFileSync(filePath);
+                  renderedBytes += buf.length;
+                  try { fs.unlinkSync(filePath); } catch {}
+                  if (renderedBytes > MAX_RENDER_BYTES) throw new Error('Total hasil gambar melebihi batas 50 MB');
+                  pageBuffers.push(buf);
+              }
+          }
 
-          if (!files.length) {
+          if (!pageBuffers.length) {
               if (fs.existsSync(tempPdfPath)) fs.unlinkSync(tempPdfPath);
               return reply(`❌ *${toSmallCaps('Tidak ada halaman yang berhasil diekstrak dari PDF!')}*`);
           }
-
-          if (files.length > MAX_PDF_PAGES) throw new Error(`PDF melebihi batas ${MAX_PDF_PAGES} halaman`);
-          const totalPages = files.length;
-          let renderedBytes = 0;
-          const pageBuffers = files.map(f => {
-              const filePath = path.join('/tmp', f);
-              renderedBytes += fs.statSync(filePath).size;
-              if (renderedBytes > MAX_RENDER_BYTES) throw new Error('Total hasil gambar melebihi batas 50 MB');
-              const buf = fs.readFileSync(filePath);
-              if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
-              return buf;
-          });
-
+          const totalPages = pageBuffers.length;
           if (fs.existsSync(tempPdfPath)) fs.unlinkSync(tempPdfPath);
 
           let caption = `🖼️ *${toSmallCaps('Hasil Ekstrak PDF ke Album')}*\n\n` +
@@ -221,8 +254,8 @@ const { downloadMediaMessage } = (await import('@rexxhayanasi/elaina-baileys'))
       } catch (e) {
           console.error('[PDF2IMG ERROR]', e);
           if (fs.existsSync(tempPdfPath)) fs.unlinkSync(tempPdfPath);
-          for (const f of fs.readdirSync('/tmp').filter(name => name.startsWith(`page_${id}_`) && name.endsWith('.jpg'))) {
-              try { fs.unlinkSync(path.join('/tmp', f)); } catch {}
+          for (const f of fs.readdirSync(tempDir).filter(name => name.startsWith(`page_${id}_`) && name.endsWith('.jpg'))) {
+              try { fs.unlinkSync(path.join(tempDir, f)); } catch {}
           }
           reply(`❌ *${toSmallCaps('Terjadi kesalahan saat mengekstrak PDF:')}* ${e.message}`);
       }

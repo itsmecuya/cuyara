@@ -83,6 +83,31 @@ export async function renderNativeStickerCanvas({
 }
 
 /**
+ * Render a PDF page with Android PdfRenderer. sourcePath must point to a file
+ * in the app-private files/cache directory. Returns a private JPEG path plus
+ * document/page dimensions.
+ */
+export async function renderNativePdfPage({
+  sourcePath,
+  pageIndex,
+  maxWidth = 1440,
+  maxHeight = 1800,
+} = {}) {
+  if (typeof sourcePath !== "string" || !sourcePath.trim()) {
+    throw new TypeError("Path PDF sumber tidak valid.");
+  }
+  if (!Number.isInteger(pageIndex) || pageIndex < 0) {
+    throw new TypeError("Indeks halaman PDF tidak valid.");
+  }
+  return request("/pdf/render", {
+    sourcePath,
+    pageIndex,
+    maxWidth,
+    maxHeight,
+  }, { timeoutMs: 60000 });
+}
+
+/**
  * Execute FFmpegKitNext asynchronously and wait for the native session result.
  * Arguments are sent as an array so no shell command is ever invoked.
  */
