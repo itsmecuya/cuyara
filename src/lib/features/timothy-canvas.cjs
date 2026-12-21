@@ -190,7 +190,7 @@ async function generate(headline, description, options = {}) {
           if (line) lines.push(line);
           return lines;
         };
-        const headlineLines = wrap(String(headline || '').toUpperCase(), 13).slice(0, 4);
+        const headlineLines = wrap(String(headline || '').toUpperCase(), 8).slice(0, 4);
         const descriptionLines = wrap(String(description || ''), 30).slice(0, 2);
         const layers = [
           { type: 'image', path: templatePath, x: 0, y: 0, width: WIDTH, height: HEIGHT, fit: 'stretch' },
