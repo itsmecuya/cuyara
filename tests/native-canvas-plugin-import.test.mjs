@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readdir, readFile } from "node:fs/promises";
 
 test("canvas-dependent category plugins remain importable without native canvas bindings", async () => {
   const previous = process.env.CUYARA_DISABLE_CANVAS;
@@ -49,5 +50,20 @@ test("canvas-dependent category plugins remain importable without native canvas 
   } finally {
     if (previous === undefined) delete process.env.CUYARA_DISABLE_CANVAS;
     else process.env.CUYARA_DISABLE_CANVAS = previous;
+  }
+});
+
+test("Maker plugins do not eagerly import native canvas", async () => {
+  const makerDirectory = new URL("../plugins/maker/", import.meta.url);
+  const entries = await readdir(makerDirectory, { withFileTypes: true });
+  const pluginFiles = entries.filter((entry) => entry.isFile() && entry.name.endsWith(".js"));
+
+  for (const entry of pluginFiles) {
+    const source = await readFile(new URL(entry.name, makerDirectory), "utf8");
+    assert.doesNotMatch(
+      source,
+      /^\\s*import\\s+(?:\\{[^}]+\\}|\\*\\s+as\\s+\\w+)\\s+from\\s+['"]@napi-rs\\/canvas['"]\\s*;?\\s*$/m,
+      `${entry.name} must use the shared lazy Canvas loader instead of a static native import`,
+    );
   }
 });
