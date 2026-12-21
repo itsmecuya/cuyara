@@ -14,7 +14,6 @@ async function ensureCanvas() {
   if (createCanvas) return
   const canvasModule = await tryGetCanvas()
   if (!canvasModule) throw new Error('Canvas native dependency tidak tersedia pada perangkat ini.')
-  Object.assign(globalThis, {})
   createCanvas = canvasModule.createCanvas; loadImage = canvasModule.loadImage; GlobalFonts = canvasModule.GlobalFonts
 }
 import fs from 'fs'
