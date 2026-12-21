@@ -7,7 +7,15 @@
 ————–· 「 YT : @ITSME-CUYA 」·–————
  */
 import { ElysiaRuntime } from '../../src/lib/system/bridge.js'
-import { createCanvas, loadImage } from '@napi-rs/canvas';
+import { tryGetCanvas } from '../../src/lib/system/canvas-loader.js'
+let createCanvas = null
+let loadImage = null
+async function ensureCanvas() {
+  if (createCanvas) return
+  const canvasModule = await tryGetCanvas()
+  if (!canvasModule) throw new Error('Canvas native dependency tidak tersedia pada perangkat ini.')
+  createCanvas = canvasModule.createCanvas; loadImage = canvasModule.loadImage
+}
 import axios from 'axios';
 
 const config = ElysiaRuntime.config;
@@ -65,6 +73,7 @@ const config = ElysiaRuntime.config;
   }
 
   async function handler(m, { sock }) {
+  await ensureCanvas()
       const text = m.args.join(' ') || m.text?.trim() || ''
       if (!text) return m.reply(`*Cara pakai:*\n${m.prefix}fakeatm <nama> | <bank>\nContoh: .fakeatm CUYARA Assistant | BCA`)
 
