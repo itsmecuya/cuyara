@@ -28,16 +28,13 @@ for (const category of ["canvas", "tools", "maker", "sticker"]) {
     const failures = [];
     for (const plugin of files) {
       const absolute = path.resolve(root, plugin.file);
-      const probe = `
-        const mod = await import(${JSON.stringify("FILE_URL")}.replace("FILE_URL", ${JSON.stringify(pathToFileURL("FILE_URL").href)}));
-        const legacy = typeof mod.default === "function" && mod.default.command != null;
-        const handler = typeof mod.handler === "function" || legacy;
-        const config = mod.config && typeof mod.config === "object";
-        if (!handler || (!config && !legacy)) {
-          process.stderr.write(JSON.stringify({ exports: Object.keys(mod), hasConfig: !!config, legacy }));
-          process.exit(23);
-        }
-      `.replace(${JSON.stringify(pathToFileURL("FILE_URL").href)}, JSON.stringify(pathToFileURL(absolute).href));
+      const probe = [
+        `const mod = await import(${JSON.stringify(pathToFileURL(absolute).href)});`,
+        `const legacy = typeof mod.default === "function" && mod.default.command != null;`,
+        `const handler = typeof mod.handler === "function" || legacy;`,
+        `const config = mod.config && typeof mod.config === "object";`,
+        `if (!handler || (!config && !legacy)) { process.stderr.write(JSON.stringify({ exports: Object.keys(mod), hasConfig: !!config, legacy })); process.exit(23); }`,
+      ].join("\\n");
       const result = spawnSync(process.execPath, ["--input-type=module", "-e", probe], { cwd: root, encoding: "utf8", timeout: 15_000, maxBuffer: 1024 * 1024 });
       if (result.error || result.status !== 0) failures.push({ file: plugin.file, status: result.status, error: result.error?.message, stderr: (result.stderr || "").slice(0, 1500), stdout: (result.stdout || "").slice(0, 500) });
     }
