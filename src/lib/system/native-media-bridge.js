@@ -83,6 +83,45 @@ export async function renderNativeStickerCanvas({
 }
 
 /**
+ * Render a declarative multi-layer scene with Android's native Canvas.
+ * Supported layer types: text, image, rect, roundrect, circle, and line.
+ * Image paths are validated again by Kotlin against app-private storage.
+ */
+export async function renderNativeCanvasScene({
+  width,
+  height,
+  backgroundColor = 0,
+  layers,
+} = {}) {
+  if (!Number.isInteger(width) || !Number.isInteger(height) ||
+      width < 1 || width > 4096 || height < 1 || height > 4096 ||
+      width * height > 16_777_216) {
+    throw new TypeError("Dimensi scene Canvas tidak valid.");
+  }
+  if (!Array.isArray(layers) || layers.length < 1 || layers.length > 200) {
+    throw new TypeError("Scene harus memiliki 1 sampai 200 layer.");
+  }
+  const allowed = new Set(["text", "image", "rect", "roundrect", "circle", "line"]);
+  for (const [index, layer] of layers.entries()) {
+    if (!layer || typeof layer !== "object" || Array.isArray(layer) || !allowed.has(String(layer.type || "").toLowerCase())) {
+      throw new TypeError(`Jenis layer Canvas ke-${index} tidak valid.`);
+    }
+    if (layer.type === "image" && (typeof layer.path !== "string" || !layer.path.trim())) {
+      throw new TypeError(`Image layer ke-${index} harus memiliki path.`);
+    }
+    if (layer.type === "text" && String(layer.text || "").length > 4000) {
+      throw new TypeError(`Teks layer ke-${index} terlalu panjang.`);
+    }
+  }
+  const body = { width, height, backgroundColor, layers };
+  if (Buffer.byteLength(JSON.stringify(body), "utf8") > 5 * 1024 * 1024) {
+    throw new TypeError("Payload scene Canvas melebihi 5 MB.");
+  }
+  const result = await request("/canvas/scene", body, { timeoutMs: 60000 });
+  return result.path;
+}
+
+/**
  * Render a PDF page with Android PdfRenderer. sourcePath must point to a file
  * in the app-private files/cache directory. Returns a private JPEG path plus
  * document/page dimensions.
