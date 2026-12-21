@@ -10,7 +10,8 @@ import { ElysiaRuntime } from '../../src/lib/system/bridge.js'
 import fs from 'fs'
 import path from 'path'
 import https from 'https'
-import { createCanvas, GlobalFonts } from '@napi-rs/canvas'
+import { getCanvas } from '../../src/lib/system/canvas-loader.js';
+let createCanvas, GlobalFonts;
 
   const pluginConfig = {
       name: 'kalender',
@@ -554,6 +555,7 @@ import { createCanvas, GlobalFonts } from '@napi-rs/canvas'
   };
 
   async function handler(m, { sock, text }) {
+  ({ createCanvas, GlobalFonts } = await getCanvas());
       try {
           let mode = "tahun";
           let nomorBulan = 0;
