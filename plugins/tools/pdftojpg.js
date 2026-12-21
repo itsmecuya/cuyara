@@ -108,6 +108,8 @@ import FormData from 'form-data'
 
     m.react('🕕')
     try {
+      const declaredPdfBytes = Number(q.msg?.fileLength ?? q.fileLength ?? q.msg?.fileSize ?? q.fileSize ?? 0)
+      if (Number.isFinite(declaredPdfBytes) && declaredPdfBytes > MAX_PDF_BYTES) throw new Error('Ukuran PDF melebihi batas 20 MB')
       const pdf = await q.download()
       if (!pdf?.length) throw new Error('Gagal mengunduh file PDF')
       if (pdf.length > MAX_PDF_BYTES) throw new Error('Ukuran PDF melebihi batas 20 MB')
