@@ -110,6 +110,16 @@ jobs:
             | last
             | .workflow_run.id // empty
           ' <<< "$ARTIFACTS")"
+          # Repository-wide listing may omit a valid retained artifact.
+          # Verify the exact artifact against the known successful run endpoint.
+          if [[ -z "$RUN_ID" ]]; then
+            FALLBACK_RUN_ID="50699739564"
+            FALLBACK_ARTIFACTS="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${FALLBACK_RUN_ID}/artifacts")"
+            if jq -e '.artifacts[] | select(.name == "ffmpeg-kit-next-android-maven-arm64-v9.0.0" and .expired == false)' <<< "$FALLBACK_ARTIFACTS" >/dev/null; then
+              RUN_ID="$FALLBACK_RUN_ID"
+              echo "Using verified FFmpegKitNext artifact from fallback run $RUN_ID"
+            fi
+          fi
           if [[ -z "$RUN_ID" ]]; then
             echo "::error::No unexpired verified FFmpegKitNext ARM64 + libwebp artifact is available. Run the dedicated FFmpegKitNext workflow first."
             exit 1
@@ -212,7 +222,8 @@ jobs:
             tests/cuyara-phase2b-4-android-source.test.mjs \
             tests/cuyara-final-validation.test.mjs \
             tests/interactive-response.test.mjs \
-            tests/native-media-bridge.test.mjs
+            tests/native-media-bridge.test.mjs \
+            tests/android-ffmpeg-artifact-resolution.test.mjs
           node scripts/check-android-compat.mjs
 
       - name: Setup Java 17 (Temurin)
