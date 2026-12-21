@@ -120,6 +120,10 @@ test("Android Kotlin and JNI sources expose only authenticated loopback media ro
   assert.match(kotlin, /\/pdf\/render/);
   assert.match(kotlin, /PdfRenderer\(descriptor\)/);
   assert.match(kotlin, /androidPdfRenderer/);
+  assert.match(kotlin, /val candidatePath = File\(path\)\.canonicalPath/);
+  assert.match(kotlin, /candidatePath\.startsWith\(rootPath \+ File\.separator\)/);
+  assert.match(kotlin, /path\.length <= 4096/);
+
   assert.match(kotlin, /\/ffmpeg\/exec/);
   assert.match(bridge, /mediaEndpoint\.port/);
   assert.match(bridge, /mediaEndpoint\.token/);
