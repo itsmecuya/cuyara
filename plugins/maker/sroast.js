@@ -62,14 +62,14 @@ const uploadToCatbox = ElysiaRuntime.uploadToCatboxFile;
   }
 
   async function handler(m, { sock }) {
-  ({ createCanvas, GlobalFonts } = await getCanvas());
-    await loadFont();
-    const input = m.text?.trim();
+  const input = m.text?.trim();
 
     if (!input) {
       return m.reply(`⚠️ Harap masukkan teks!\nContoh: \`${m.prefix}${m.command} aku | JELEK | banget\``);
     }
 
+    ({ createCanvas, GlobalFonts } = await getCanvas());
+    await loadFont();
     const parts = input.split('|').map(v => v.trim());
     const t1 = parts[0] || '-';
     const t2 = (parts[1] || '-').toUpperCase();
