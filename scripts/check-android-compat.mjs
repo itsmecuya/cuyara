@@ -45,6 +45,8 @@ addCheck(
 // Scan application source for eager imports of desktop-only native addons.
 // Android packaging deliberately strips these binaries; a static import can
 // prevent the entire plugin registry from loading before a command is invoked.
+// Dynamic import() is intentionally excluded: it runs only when its containing
+// code path executes and is used by guarded loaders and individual commands.
 const sourceRoots = ["plugins", "src"];
 const sourceExtensions = new Set([".js", ".mjs", ".cjs", ".ts", ".mts", ".cts"]);
 const forbiddenPackages = [
@@ -72,9 +74,8 @@ function walkSource(dir) {
         "import\\s+[^\\n;]*?from\\s*['\\\"]" + escaped + "(?:/[^'\\\"]*)?['\\\"]",
       );
       const sideEffectPattern = new RegExp("import\\s*['\\\"]" + escaped + "(?:/[^'\\\"]*)?['\\\"]");
-      const dynamicPattern = new RegExp("import\\s*\\(\\s*['\\\"]" + escaped + "(?:/[^'\\\"]*)?['\\\"]\\s*\\)");
       const commonJsPattern = new RegExp("require\\s*\\(\\s*['\\\"]" + escaped + "(?:/[^'\\\"]*)?['\\\"]\\s*\\)");
-      if (eagerPattern.test(source) || sideEffectPattern.test(source) || dynamicPattern.test(source) || commonJsPattern.test(source)) {
+      if (eagerPattern.test(source) || sideEffectPattern.test(source) || commonJsPattern.test(source)) {
         eagerNativeImports.push(`${full}: ${dependency}`);
       }
     }
@@ -91,7 +92,7 @@ addCheck(
   eagerNativeImports.length === 0,
   eagerNativeImports.length
     ? eagerNativeImports.join("; ")
-    : "No imports (static or dynamic) of stripped Sharp/WebRTC/desktop FFmpeg packages in plugins/ or src/",
+    : "No static imports or top-level require() calls of stripped Sharp/WebRTC/desktop FFmpeg packages in plugins/ or src/",
 );
 
 addCheck(
