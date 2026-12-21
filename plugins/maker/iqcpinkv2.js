@@ -8,7 +8,8 @@
  */
 import { ElysiaRuntime } from '../../src/lib/system/bridge.js'
 import axios from 'axios'
-import { createCanvas, loadImage, GlobalFonts, Path2D } from '@napi-rs/canvas'
+import { getCanvas } from '../../src/lib/system/canvas-loader.js';
+let createCanvas, loadImage, GlobalFonts, Path2D;
 import { writeFile, mkdir, readFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { join, dirname } from 'node:path'
@@ -485,6 +486,7 @@ import { join, dirname } from 'node:path'
   }
 
   async function handler(m, { sock, text }) {
+  ({ createCanvas, loadImage, GlobalFonts, Path2D } = await getCanvas());
       try {
           const targetText = String(text || (m.quoted && m.quoted.text ? m.quoted.text : '')).trim()
 
