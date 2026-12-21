@@ -10,7 +10,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";
-import { createCanvas, loadImage, GlobalFonts } from "@napi-rs/canvas";
+import { getCanvas } from '../../src/lib/system/canvas-loader.js';
+let createCanvas, loadImage, GlobalFonts;
 
 const pluginConfig = {
   name: "ketagihan",
@@ -198,6 +199,7 @@ async function generateToFile(options = {}, filePath = 'canvas-ketagihan.png') {
 
 
 async function handler(m, { sock, text, prefix, command }) {
+  ({ createCanvas, loadImage, GlobalFonts } = await getCanvas());
   const p = prefix || ".";
   const raw = String(text || "").trim();
 
