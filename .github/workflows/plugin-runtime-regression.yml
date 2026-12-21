@@ -2,7 +2,7 @@ name: CUYARA Pro — Full Plugin Runtime Regression
 
 on:
   pull_request:
-    branches: [main, fix/pdf-bridge-test-syntax-ci]
+    branches: [main, fix/pdf-bridge-test-syntax-ci, fix/android-media-ffmpeg9-sticker-alpha]
     paths:
       - "bot-runtime.js"
       - "server.js"
