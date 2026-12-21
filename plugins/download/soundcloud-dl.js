@@ -49,6 +49,7 @@ const pluginConfig = {
                   await response.body?.cancel().catch(() => {})
                   if (!location || redirects === maxRedirects) throw new Error('Redirect SoundCloud melebihi batas.')
                   current = new URL(location, current)
+                  await dispatcher.close().catch(() => {})
                   continue
               }
               if (!response.ok || !response.body) throw new Error(`SoundCloud HTTP ${response.status}`)
@@ -60,7 +61,7 @@ const pluginConfig = {
                   if (received > maxBytes) throw new Error('Respons SoundCloud melebihi batas ukuran.')
                   chunks.push(buffer)
               }
-              return { response, body: Buffer.concat(chunks, received), dispatcher }
+              return { response, body: Buffer.concat(chunks, received), dispatcher, finalUrl: current.toString() }
           } catch (error) {
               await dispatcher.close().catch(() => {})
               throw error
@@ -127,9 +128,12 @@ const pluginConfig = {
       let clean = normalizeUrl(url)
       if (/on\.soundcloud\.com|snd\.sc/i.test(clean)) {
           try {
-              const r = await fetch(clean, { redirect: 'manual', headers: { 'User-Agent': UA } })
-              const loc = r.headers.get('location')
-              if (loc) clean = normalizeUrl(loc)
+              const r = await safeFetch(clean, {
+                  headers: { 'User-Agent': UA }, maxBytes: 512 * 1024,
+                  timeoutMs: 15000, maxRedirects: 3
+              })
+              clean = normalizeUrl(r.finalUrl)
+              await r.dispatcher.close().catch(() => {})
           } catch {}
       }
       let data = await api('/resolve', { url: clean }).catch(() => null)
