@@ -51,10 +51,16 @@ async function getVideoDownloadUrl(url) {
   } catch (error) {
     console.error('[YTMP4 Izuka API Error]', error.message)
   }
-  const fallback = await Promise.race([
-    ytdl(url, 'mp4'),
-    new Promise((_, reject) => setTimeout(() => reject(new Error('Provider YouTube timeout.')), 60000))
-  ])
+  let fallback
+  let timeout
+  try {
+    fallback = await Promise.race([
+      ytdl(url, 'mp4'),
+      new Promise((_, reject) => { timeout = setTimeout(() => reject(new Error('Provider YouTube timeout.')), 60000) })
+    ])
+  } finally {
+    clearTimeout(timeout)
+  }
   if (fallback?.status && fallback?.dl) return fallback.dl
   throw new Error(fallback?.mess || 'Gagal mendapatkan video download URL.')
 }
