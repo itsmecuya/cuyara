@@ -45,6 +45,8 @@ addCheck(
 // Scan application source for eager imports of desktop-only native addons.
 // Android packaging deliberately strips these binaries; a static import can
 // prevent the entire plugin registry from loading before a command is invoked.
+// Dynamic import() is intentionally excluded: it runs only when its containing
+// code path executes and is used by guarded loaders and individual commands.
 const sourceRoots = ["plugins", "src"];
 const sourceExtensions = new Set([".js", ".mjs", ".cjs", ".ts", ".mts", ".cts"]);
 const forbiddenPackages = [
@@ -73,7 +75,9 @@ function walkSource(dir) {
       );
       const sideEffectPattern = new RegExp("import\\s*['\\\"]" + escaped + "(?:/[^'\\\"]*)?['\\\"]");
       const commonJsPattern = new RegExp("require\\s*\\(\\s*['\\\"]" + escaped + "(?:/[^'\\\"]*)?['\\\"]\\s*\\)");
-      if (eagerPattern.test(source) || sideEffectPattern.test(source) || commonJsPattern.test(source)) eagerNativeImports.push(`${full}: ${dependency}`);
+      if (eagerPattern.test(source) || sideEffectPattern.test(source) || commonJsPattern.test(source)) {
+        eagerNativeImports.push(`${full}: ${dependency}`);
+      }
     }
     // Catch commands that bypass the shared FFmpeg resolver entirely.
     // Android has no desktop ffmpeg executable in PATH; route these calls
@@ -88,7 +92,7 @@ addCheck(
   eagerNativeImports.length === 0,
   eagerNativeImports.length
     ? eagerNativeImports.join("; ")
-    : "No static imports of stripped Sharp/WebRTC/desktop FFmpeg packages in plugins/ or src/",
+    : "No static imports or top-level require() calls of stripped Sharp/WebRTC/desktop FFmpeg packages in plugins/ or src/",
 );
 
 addCheck(

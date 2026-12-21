@@ -15,7 +15,7 @@
 [![Android](https://img.shields.io/badge/Android-8%20(API%2026)%E2%80%9316-A855F7?style=for-the-badge&labelColor=07030F)](#persyaratan-android-dan-perangkat)
 [![Node.js](https://img.shields.io/badge/Node.js-%3E%3D%2022.0.0-6D28D9?style=for-the-badge&labelColor=07030F)](#panduan-instalasi)
 [![Build](https://img.shields.io/badge/build-workflow__dispatch-C084FC?style=for-the-badge&labelColor=07030F)](.github/workflows/android-apk.yml)
-[![License](https://img.shields.io/badge/license-CCPL%20v1.0%20pending%20text-211B29?style=for-the-badge&labelColor=050505)](LICENSE)
+[![License](https://img.shields.io/badge/license-CCPL%20v1.0%20provisional-211B29?style=for-the-badge&labelColor=050505)](LICENSE)
 
 [Releases](https://github.com/itsmecuya/CUYARA/releases) · [Issues](https://github.com/itsmecuya/CUYARA/issues) · [Security Policy](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [Donasi](#donasi)
 
@@ -447,7 +447,7 @@ Panduan kontribusi dan pengujian sebelum Pull Request tersedia pada [CONTRIBUTIN
 
 ## License
 
-Target lisensi CUYARA Pro adalah adaptasi yang secara eksplisit mencakup package ID `com.cuyara.pro` dari CCPL v1.0. Teks resmi CCPL v1.0 kini terverifikasi tersedia di [repositori CUYARA Core](https://github.com/itsmecuya/CUYARA-Core/blob/main/LICENSE), tetapi teks tersebut secara eksplisit mencakup `com.cuyara.core`, bukan CUYARA Pro. Karena itu, lisensi tersebut tidak disalin atau diubah secara otomatis. `package.json` menggunakan `"license": "UNLICENSED"` sampai pemilik menyetujui teks CCPL khusus CUYARA Pro. Lihat [LICENSE](LICENSE).
+CUYARA Pro menggunakan adaptasi sementara **CUYARA Pro Proprietary License (CCPL) v1.0** yang secara eksplisit mencakup package ID `com.cuyara.pro`. Lisensi ini mempertahankan sifat proprietary CUYARA Pro; visibilitas source code di GitHub tidak menjadikannya open source. Komponen pihak ketiga tetap mengikuti lisensi upstream masing-masing. Status lisensi ini bersifat provisional dan dapat diperbarui melalui keputusan tertulis pemilik. Lihat [LICENSE](LICENSE).
 
 ## Security Policy
 

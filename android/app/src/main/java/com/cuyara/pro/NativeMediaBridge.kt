@@ -8,6 +8,9 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
+import android.graphics.pdf.PdfRenderer
+import android.os.ParcelFileDescriptor
+import android.util.Base64
 import java.io.File
 import java.io.BufferedOutputStream
 import java.io.ByteArrayOutputStream
@@ -19,6 +22,7 @@ import java.net.Socket
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.UUID
+import kotlin.math.min
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
@@ -47,6 +51,7 @@ class NativeMediaBridge(context: Context) {
   private val appContext = context.applicationContext
   private val mediaDir = File(appContext.cacheDir, "cuyara-native-media").apply { mkdirs() }
   data class Endpoint(val port: Int, val token: String)
+  data class PdfPageResult(val file: File, val pageCount: Int, val width: Int, val height: Int)
 
   private val executor: ExecutorService = Executors.newFixedThreadPool(3)
   private val closed = AtomicBoolean(false)
@@ -113,7 +118,7 @@ class NativeMediaBridge(context: Context) {
           readChunkedBody(input)
         } else {
           val contentLength = (headers["content-length"] ?: "0").toIntOrNull() ?: 0
-          require(contentLength in 0..1_048_576) { "Ukuran request melebihi batas." }
+          require(contentLength in 0..32_000_000) { "Ukuran request melebihi batas." }
           ByteArray(contentLength).also { bytes ->
             var offset = 0
             while (offset < contentLength) {
@@ -152,7 +157,7 @@ class NativeMediaBridge(context: Context) {
         while (readHttpLine(input).isNotEmpty()) Unit
         break
       }
-      require(size >= 0 && output.size().toLong() + size <= 1_048_576L) {
+      require(size >= 0 && output.size().toLong() + size <= 32_000_000L) {
         "Ukuran request melebihi batas."
       }
       val chunk = ByteArray(size)
@@ -206,6 +211,23 @@ class NativeMediaBridge(context: Context) {
           sourceImagePath = data.optString("sourceImagePath").takeIf { it.isNotBlank() },
         )
         200 to JSONObject().put("ok", true).put("path", output.absolutePath)
+      }
+
+      method == "POST" && path == "/pdf/render" -> {
+        val data = JSONObject(body.toString(Charsets.UTF_8))
+        val pdfBytes = Base64.decode(data.getString("pdfBase64"), Base64.DEFAULT)
+        val rendered = renderPdfBytes(
+          pdfBytes = pdfBytes,
+          pageIndex = data.getInt("pageIndex"),
+          maxWidth = data.optInt("maxWidth", 1440),
+          maxHeight = data.optInt("maxHeight", 1800),
+        )
+        200 to JSONObject()
+          .put("ok", true)
+          .put("path", rendered.file.absolutePath)
+          .put("pageCount", rendered.pageCount)
+          .put("width", rendered.width)
+          .put("height", rendered.height)
       }
 
       method == "POST" && path == "/ffmpeg/exec" -> {
@@ -286,10 +308,78 @@ class NativeMediaBridge(context: Context) {
     }
     return mapOf(
       "androidBitmapCanvas" to true,
+      "androidPdfRenderer" to true,
       "ffmpegKitNext" to ffmpegReady,
       "ffmpegBackend" to if (ffmpegReady) "FFmpegKitNext" else null,
       "closed" to closed.get(),
     )
+  }
+
+  /**
+   * Render one PDF page using Android's built-in PdfRenderer. The source must
+   * be inside the app-private files/cache directories; no external process is
+   * spawned and the result is written to the private native-media cache.
+   */
+  fun renderPdfBytes(
+    pdfBytes: ByteArray,
+    pageIndex: Int,
+    maxWidth: Int = 1440,
+    maxHeight: Int = 1800,
+  ): PdfPageResult {
+    check(!closed.get()) { "NativeMediaBridge sudah ditutup." }
+    require(pdfBytes.isNotEmpty() && pdfBytes.size <= 20 * 1024 * 1024) {
+      "Ukuran PDF di luar batas 20 MB."
+    }
+    require(pageIndex >= 0) { "Indeks halaman PDF tidak valid." }
+    require(maxWidth in 320..2048 && maxHeight in 320..2048) { "Dimensi render PDF di luar batas." }
+
+    // Never accept a filesystem path from the Node/WhatsApp request. The
+    // native side creates an unpredictable private file and owns its lifetime.
+    val source = File(mediaDir, "pdf-input-${UUID.randomUUID()}.pdf")
+    FileOutputStream(source).use { stream ->
+      stream.write(pdfBytes)
+      stream.flush()
+    }
+    try {
+      val descriptor = ParcelFileDescriptor.open(source, ParcelFileDescriptor.MODE_READ_ONLY)
+      try {
+        val renderer = PdfRenderer(descriptor)
+        try {
+          val pageCount = renderer.pageCount
+          require(pageCount > 0 && pageIndex < pageCount) { "Halaman PDF tidak ditemukan." }
+          val page = renderer.openPage(pageIndex)
+          try {
+            val scale = min(maxWidth.toDouble() / page.width, maxHeight.toDouble() / page.height).coerceAtMost(2.0)
+            val width = (page.width * scale).toInt().coerceAtLeast(1)
+            val height = (page.height * scale).toInt().coerceAtLeast(1)
+            require(width.toLong() * height.toLong() <= 8_388_608L) { "Hasil render PDF terlalu besar." }
+            val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+            try {
+              bitmap.eraseColor(Color.WHITE)
+              page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+              val output = File(mediaDir, "pdf-page-${UUID.randomUUID()}.jpg")
+              FileOutputStream(output).use { stream ->
+                check(bitmap.compress(Bitmap.CompressFormat.JPEG, 88, stream)) {
+                  "Gagal mengompres halaman PDF."
+                }
+                stream.flush()
+              }
+              return PdfPageResult(output, pageCount, width, height)
+            } finally {
+              bitmap.recycle()
+            }
+          } finally {
+            page.close()
+          }
+        } finally {
+          renderer.close()
+        }
+      } finally {
+        runCatching { descriptor.close() }
+      }
+    } finally {
+      runCatching { source.delete() }
+    }
   }
 
   /**
@@ -436,11 +526,22 @@ class NativeMediaBridge(context: Context) {
   }
 
   fun resolveAppFile(path: String): File {
-    val candidate = File(path).canonicalFile
-    val roots = listOf(appContext.filesDir.canonicalFile, appContext.cacheDir.canonicalFile)
-    require(roots.any { root -> candidate.toPath().startsWith(root.toPath()) }) {
+    require(path.isNotBlank() && path.length <= 4096 && !path.contains('\u0000')) {
+      "Path file media tidak valid."
+    }
+
+    // Resolve symlinks and traversal before checking containment. A plain
+    // string-prefix check on the uncanonicalized input is not sufficient.
+    val candidatePath = File(path).canonicalPath
+    val rootPaths = listOf(appContext.filesDir, appContext.cacheDir).map { it.canonicalPath }
+    val isInsidePrivateRoot = rootPaths.any { rootPath ->
+      candidatePath.startsWith(rootPath + File.separator)
+    }
+    require(isInsidePrivateRoot) {
       "Akses file media di luar direktori privat aplikasi ditolak."
     }
+
+    val candidate = File(candidatePath)
     require(candidate.isFile) { "File media tidak ditemukan." }
     return candidate
   }

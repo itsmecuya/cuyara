@@ -10,7 +10,7 @@ import config from "../../config.js";
 import { getDatabase } from "../../src/lib/data/database.js";
 
 const pluginConfig = {
-  name: "checkban",
+  name: "checkbaninternal",
   alias: [],
   category: "owner",
   description: "Check actual ban state",

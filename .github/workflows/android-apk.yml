@@ -93,7 +93,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Resolve latest unexpired verified FFmpegKitNext artifact
-        if: ${{ github.event_name == 'pull_request' }}
+        if: ${{ github.event_name != 'workflow_run' }}
         id: ffmpegkitnext
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -128,7 +128,7 @@ jobs:
           echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
 
       - name: Download official FFmpegKitNext Android AAR
-        if: ${{ github.event_name == 'workflow_run' || github.event_name == 'pull_request' }}
+        if: ${{ always() && (github.event_name == 'workflow_run' || steps.ffmpegkitnext.outcome == 'success') }}
         uses: actions/download-artifact@v4
         with:
           name: ffmpeg-kit-next-android-maven-arm64-v9.0.0
@@ -136,11 +136,13 @@ jobs:
           run-id: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.id || steps.ffmpegkitnext.outputs.run_id }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Verify optional FFmpegKitNext local Maven repository
-        if: ${{ github.event_name == 'workflow_run' || github.event_name == 'pull_request' }}
+      - name: Require and verify FFmpegKitNext local Maven repository
         run: |
-          test -s android/ffmpegkitnext-maven/com/arthenica/ffmpeg-kit-next/9.0.0/ffmpeg-kit-next-9.0.0.aar
-          echo "Official FFmpegKitNext AAR is ready for Gradle packaging."
+          AAR="android/ffmpegkitnext-maven/com/arthenica/ffmpeg-kit-next/9.0.0/ffmpeg-kit-next-9.0.0.aar"
+          POM="android/ffmpegkitnext-maven/com/arthenica/ffmpeg-kit-next/9.0.0/ffmpeg-kit-next-9.0.0.pom"
+          test -s "$AAR" || { echo "::error::FFmpegKitNext AAR is mandatory for Android media/sticker features; artifact download did not provide $AAR"; exit 1; }
+          test -s "$POM" || { echo "::error::FFmpegKitNext Maven POM is missing: $POM"; exit 1; }
+          echo "Verified mandatory FFmpegKitNext AAR + Maven POM for Android packaging."
 
       - name: Setup Node.js 22
         uses: actions/setup-node@v4
