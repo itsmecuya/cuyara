@@ -7,7 +7,8 @@
 ————–· 「 YT : @ITSME-CUYA 」·–————
  */
 import { ElysiaRuntime } from '../../src/lib/system/bridge.js'
-import { createCanvas, loadImage, GlobalFonts } from '@napi-rs/canvas'
+import { getCanvas } from '../../src/lib/system/canvas-loader.js';
+let createCanvas, loadImage, GlobalFonts;
 import fs from 'fs'
 
 const te = ElysiaRuntime.te;
@@ -62,6 +63,7 @@ const pluginConfig = {
 }
 
 async function handler(m, { sock }) {
+  ({ createCanvas, loadImage, GlobalFonts } = await getCanvas());
     const nominal = m.text
     if (!nominal) {
         return m.reply(`*FAKE DANA*\n\n\`Contoh: ${m.prefix}fakedana 10000\``)
