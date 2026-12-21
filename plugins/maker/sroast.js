@@ -8,7 +8,8 @@
  */
 import { ElysiaRuntime } from '../../src/lib/system/bridge.js'
 import axios from 'axios'
-import { createCanvas, GlobalFonts } from '@napi-rs/canvas'
+import { getCanvas } from '../../src/lib/system/canvas-loader.js';
+let createCanvas, GlobalFonts;
 
 const config = ElysiaRuntime.config;
 const te = ElysiaRuntime.te;
@@ -61,6 +62,7 @@ const uploadToCatbox = ElysiaRuntime.uploadToCatboxFile;
   }
 
   async function handler(m, { sock }) {
+  ({ createCanvas, GlobalFonts } = await getCanvas());
     await loadFont();
     const input = m.text?.trim();
 

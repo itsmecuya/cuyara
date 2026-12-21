@@ -7,7 +7,8 @@
 ————–· 「 YT : @ITSME-CUYA 」·–————
  */
 import { ElysiaRuntime } from '../../src/lib/system/bridge.js'
-import { createCanvas, loadImage, GlobalFonts } from '@napi-rs/canvas';
+import { getCanvas } from '../../src/lib/system/canvas-loader.js';
+let createCanvas, loadImage, GlobalFonts;
 import { join } from 'node:path';
 
 const getProfileBuffer = ElysiaRuntime.getProfileBuffer;
@@ -354,6 +355,7 @@ async function drawVos(name, quote, ppBuffer) {
 }
 
 async function handler(m, { sock, text }) {
+  ({ createCanvas, loadImage, GlobalFonts } = await getCanvas());
   const input = String(text || '').trim();
   if (!input || !input.includes(',')) {
     return m.reply(

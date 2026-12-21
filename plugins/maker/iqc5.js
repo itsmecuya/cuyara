@@ -7,7 +7,8 @@
 ————–· 「 YT : @ITSME-CUYA 」·–————
  */
 import { ElysiaRuntime } from '../../src/lib/system/bridge.js'
-import { createCanvas } from '@napi-rs/canvas';
+import { getCanvas } from '../../src/lib/system/canvas-loader.js';
+let createCanvas;
 
   const FEATURE_CREDIT = "Fitur By: CUYARA Assistant MD";
 
@@ -119,6 +120,7 @@ import { createCanvas } from '@napi-rs/canvas';
   }
 
   async function handler(m, { sock, text }) {
+  ({ createCanvas } = await getCanvas());
       const targetText = String(text || m.quoted?.text || '').trim();
 
       if (!targetText) {

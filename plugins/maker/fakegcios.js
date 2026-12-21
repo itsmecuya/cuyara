@@ -8,7 +8,8 @@
  */
 import path from "node:path";
 import fs from "node:fs";
-import { createCanvas, loadImage, GlobalFonts } from "@napi-rs/canvas";
+import { getCanvas } from '../../src/lib/system/canvas-loader.js';
+let createCanvas, loadImage, GlobalFonts;
 import {
   resolveAnyLidToJid,
   isLid,
@@ -575,6 +576,7 @@ async function renderFakeGcIos({
 }
 
 async function handler(m, { sock, db, text, command, prefix }) {
+  ({ createCanvas, loadImage, GlobalFonts } = await getCanvas());
   const p = prefix || ".";
   const cmd = String(command || m.command || "fakegcios").toLowerCase();
   const isLight = cmd.endsWith("2");

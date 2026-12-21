@@ -8,7 +8,8 @@
  */
 import path from "path";
 import fs from "fs";
-import { createCanvas, loadImage, GlobalFonts } from "@napi-rs/canvas";
+import { getCanvas } from '../../src/lib/system/canvas-loader.js';
+let createCanvas, loadImage, GlobalFonts;
 import config from "../../config.js";
 
 const pluginConfig = {
@@ -253,6 +254,7 @@ async function renderDuarViral(imgBuffer, customText = "") {
 }
 
 async function handler(m, { sock, text }) {
+  ({ createCanvas, loadImage, GlobalFonts } = await getCanvas());
   if (!m.isImage && !m.quoted?.isImage) {
     return m.reply(
       `💥 *EFEK DUAR VIRAL*\n\n` +

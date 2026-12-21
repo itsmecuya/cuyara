@@ -7,10 +7,10 @@
 ————–· 「 YT : @ITSME-CUYA 」·–————
  */
 import { ElysiaRuntime } from '../../src/lib/system/bridge.js'
-import { createCanvas, loadImage } from '@napi-rs/canvas';
+import { getCanvas } from '../../src/lib/system/canvas-loader.js';
+let createCanvas, loadImage, GlobalFonts;
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { GlobalFonts } from '@napi-rs/canvas';
 
 const EMOJI_FONT = join(process.cwd(), 'assets', 'fonts', 'NotoColorEmoji.ttf');
 try { GlobalFonts.registerFromPath(EMOJI_FONT, 'Noto Color Emoji'); } catch (_) {}
@@ -207,6 +207,7 @@ async function drawVosv2(quote) {
 }
 
 async function handler(m, { sock, text }) {
+  ({ createCanvas, loadImage, GlobalFonts } = await getCanvas());
   const quote = String(text || '').trim();
   if (!quote) {
     return m.reply(

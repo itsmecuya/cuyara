@@ -7,7 +7,7 @@
 ————–· 「 YT : @ITSME-CUYA 」·–————
  */
 import { ElysiaRuntime } from '../../src/lib/system/bridge.js'
-import { createCanvas, loadImage } from '@napi-rs/canvas'
+import { getCanvas } from '../../src/lib/system/canvas-loader.js'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
@@ -44,9 +44,9 @@ const te = ElysiaRuntime.te;
       return templateCache
   }
 
-  async function getTemplateImage() {
+  async function getTemplateImage(canvasModule) {
       if (!templateImageCache) {
-          templateImageCache = await loadImage(await getTemplate())
+          templateImageCache = await canvasModule.loadImage(await getTemplate())
       }
       return templateImageCache
   }
@@ -84,16 +84,17 @@ const te = ElysiaRuntime.te;
   }
 
   async function generateLocalCallEdit(name, duration, avatarBuffer) {
-      const canvas = createCanvas(W, H)
+      const canvasModule = await getCanvas()
+      const canvas = canvasModule.createCanvas(W, H)
       const ctx = canvas.getContext('2d')
-      const template = await getTemplateImage()
+      const template = await getTemplateImage(canvasModule)
 
       ctx.drawImage(template, 0, 0, W, H)
 
       drawHeaderText(ctx, name, duration)
 
       if (avatarBuffer) {
-          const avatar = await loadImage(avatarBuffer)
+          const avatar = await canvasModule.loadImage(avatarBuffer)
           drawCircleImage(ctx, avatar, AVATAR_X, AVATAR_Y, AVATAR_RADIUS)
       }
 

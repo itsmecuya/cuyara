@@ -7,7 +7,8 @@
 ————–· 「 YT : @ITSME-CUYA 」·–————
  */
 import { ElysiaRuntime } from '../../src/lib/system/bridge.js'
-import { createCanvas, loadImage, GlobalFonts } from '@napi-rs/canvas';
+import { getCanvas } from '../../src/lib/system/canvas-loader.js';
+let createCanvas, loadImage, GlobalFonts;
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
@@ -395,6 +396,7 @@ import { fileURLToPath } from 'node:url';
   }
 
   async function handler(m, { sock, text }) {
+  ({ createCanvas, loadImage, GlobalFonts } = await getCanvas());
       try {
           const targetText = String(text || (m.quoted && m.quoted.text ? m.quoted.text : '')).trim();
 

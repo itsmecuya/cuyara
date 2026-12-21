@@ -7,7 +7,8 @@
 ————–· 「 YT : @ITSME-CUYA 」·–————
  */
 import { ElysiaRuntime } from '../../src/lib/system/bridge.js'
-import * as _canvas from '@napi-rs/canvas'
+import { getCanvas } from '../../src/lib/system/canvas-loader.js';
+let _canvas;
 import axios from "axios";
 import path from "path";
 import fs from "fs";
@@ -34,6 +35,7 @@ const te = ElysiaRuntime.te;
   };
   let fontRegistered = false;
   async function handler(m, { sock }) {
+  _canvas = await getCanvas();
     const name = m.text?.trim();
     if (!name) {
       return m.reply(
