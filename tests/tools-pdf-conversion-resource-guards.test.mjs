@@ -12,6 +12,7 @@ test('PDF merge caps file, session, page and output resources', () => {
   assert.match(merge, /MAX_TOTAL_PAGES = 100/);
   assert.match(merge, /MAX_OUTPUT_BYTES = 50 \* 1024 \* 1024/);
   assert.match(merge, /sessionBytes \+ buf\.length > MAX_SESSION_BYTES/);
+  assert.match(merge, /declaredPdfBytes > MAX_FILE_BYTES/);
   assert.match(merge, /totalPages > MAX_TOTAL_PAGES/);
 });
 
