@@ -92,36 +92,29 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Resolve FFmpegKitNext artifact built for this PR branch
+      - name: Resolve latest unexpired verified FFmpegKitNext artifact
         if: ${{ github.event_name == 'pull_request' }}
         id: ffmpegkitnext
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PR_BRANCH: ${{ github.head_ref }}
         run: |
-          RUN_ID=""
-          # FFmpegKitNext is pinned to upstream v9.0.0 and built independently
-          # of CUYARA source changes. Prefer a successful artifact from this PR
-          # branch when present; otherwise use the latest successful main build.
-          # This avoids waiting forever for a branch-specific build that is not
-          # triggered by ordinary PR source changes.
-          for attempt in $(seq 1 60); do
-            RUN_ID="$(gh run list --workflow build-ffmpegkitnext-android.yml --branch "$PR_BRANCH" --limit 10 --json databaseId,status,conclusion --jq '[.[] | select(.status == "completed" and .conclusion == "success")][0].databaseId // empty')"
-            if [[ -z "$RUN_ID" ]]; then
-              RUN_ID="$(gh run list --workflow build-ffmpegkitnext-android.yml --branch main --limit 10 --json databaseId,status,conclusion --jq '[.[] | select(.status == "completed" and .conclusion == "success")][0].databaseId // empty')"
-            fi
-            if [[ -z "$RUN_ID" ]]; then
-              RUN_ID="$(gh run list --workflow build-ffmpegkitnext-android.yml --branch security/transitive-dependency-overrides --limit 10 --json databaseId,status,conclusion --jq '[.[] | select(.status == "completed" and .conclusion == "success")][0].databaseId // empty')"
-            fi
-            if [[ -n "$RUN_ID" ]]; then break; fi
-            echo "Waiting for a successful FFmpegKitNext ARM64 + libwebp artifact (attempt $attempt/60)..."
-            sleep 30
-          done
+          # Resolve by artifact name, not branch-specific workflow runs. The
+          # FFmpeg build is independent of app source changes, so ordinary PRs
+          # must reuse the latest successful, unexpired published AAR.
+          ARTIFACTS="$(gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts?per_page=100")"
+          RUN_ID="$(jq -r '
+            [.artifacts[]
+              | select(.name == "ffmpeg-kit-next-android-maven-arm64-v9.0.0")
+              | select(.expired == false)]
+            | sort_by(.created_at)
+            | last
+            | .workflow_run.id // empty
+          ' <<< "$ARTIFACTS")"
           if [[ -z "$RUN_ID" ]]; then
-            echo "::error::No successful FFmpegKitNext ARM64 + libwebp artifact was available from this PR branch, main, or the verified dependency branch."
+            echo "::error::No unexpired verified FFmpegKitNext ARM64 + libwebp artifact is available. Run the dedicated FFmpegKitNext workflow first."
             exit 1
           fi
-          echo "Using FFmpegKitNext artifact from workflow run $RUN_ID"
+          echo "Using latest published FFmpegKitNext artifact from workflow run $RUN_ID"
           echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
 
       - name: Download official FFmpegKitNext Android AAR
