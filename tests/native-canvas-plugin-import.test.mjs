@@ -6,8 +6,32 @@ test("canvas-dependent category plugins remain importable without native canvas 
   process.env.CUYARA_DISABLE_CANVAS = "1";
   try {
     const modules = await Promise.all([
-      import("../plugins/maker/igstorypost.js?native-canvas-smoke"),
+      import("../plugins/canvas/auralys.js?native-canvas-smoke"),
+      import("../plugins/canvas/balogo.js?native-canvas-smoke"),
+      import("../plugins/canvas/buatquotes.js?native-canvas-smoke"),
+      import("../plugins/canvas/calledit.js?native-canvas-smoke"),
+      import("../plugins/canvas/fakebankjago.js?native-canvas-smoke"),
+      import("../plugins/canvas/fakedana.js?native-canvas-smoke"),
+      import("../plugins/canvas/fakedev7.js?native-canvas-smoke"),
+      import("../plugins/canvas/fakeml.js?native-canvas-smoke"),
+      import("../plugins/canvas/fakestory.js?native-canvas-smoke"),
+      import("../plugins/canvas/fakestory2.js?native-canvas-smoke"),
+      import("../plugins/canvas/fakestory3.js?native-canvas-smoke"),
+      import("../plugins/canvas/fakestory4.js?native-canvas-smoke"),
+      import("../plugins/canvas/gura.js?native-canvas-smoke"),
       import("../plugins/canvas/igstory.js?native-canvas-smoke"),
+      import("../plugins/canvas/igstoryimg.js?native-canvas-smoke"),
+      import("../plugins/canvas/iqc.js?native-canvas-smoke"),
+      import("../plugins/canvas/iqcmerah.js?native-canvas-smoke"),
+      import("../plugins/canvas/kalender.js?native-canvas-smoke"),
+      import("../plugins/canvas/menumedia.js?native-canvas-smoke"),
+      import("../plugins/canvas/musiccard.js?native-canvas-smoke"),
+      import("../plugins/canvas/pakustad.js?native-canvas-smoke"),
+      import("../plugins/canvas/timothy.js?native-canvas-smoke"),
+      import("../plugins/canvas/topixel.js?native-canvas-smoke"),
+      import("../plugins/canvas/vos.js?native-canvas-smoke"),
+      import("../plugins/canvas/vosv2.js?native-canvas-smoke"),
+      import("../plugins/maker/igstorypost.js?native-canvas-smoke"),
       import("../plugins/maker/iqc.js?native-canvas-smoke"),
     ]);
 
