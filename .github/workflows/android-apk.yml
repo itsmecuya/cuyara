@@ -243,7 +243,7 @@ jobs:
           gradle-version: "8.10.2"
 
       - name: Optional — Download libnode.so artifact from Phase 2B run
-        if: ${{ github.event_name != 'workflow_dispatch' || inputs.libnode_run_id != '' }}
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.libnode_run_id != '' || inputs.require_native_libnode }}
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_ID: ${{ inputs.libnode_run_id || '50567794644' }}
