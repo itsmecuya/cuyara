@@ -82,6 +82,7 @@ async function compressVideo(buf) {
       "-vf", "scale='min(720,iw)':-2",
       "-c:v", "libx264", "-preset", "veryfast", "-crf", "30",
       "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart",
+      "-fs", String(MAX_OUTPUT_BYTES),
       outFile,
     ], { timeoutMs: 120000 });
     const outputStat = fs.statSync(outFile);
