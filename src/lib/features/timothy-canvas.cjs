@@ -190,18 +190,30 @@ async function generate(headline, description, options = {}) {
           if (line) lines.push(line);
           return lines;
         };
-        const headlineLines = wrap(String(headline || '').toUpperCase(), 8).slice(0, 4);
-        const descriptionLines = wrap(String(description || ''), 30).slice(0, 2);
+        const headlineRaw = String(headline || '').toUpperCase();
+        const headlineChars = Math.max(8, Math.ceil(headlineRaw.length / 4));
+        const headlineFontSize = Math.max(20, Math.min(102, Math.floor(102 * 8 / headlineChars)));
+        const headlineLineHeight = Math.round(headlineFontSize * 0.97);
+        const headlineLines = wrap(headlineRaw, headlineChars).slice(0, 4);
+        const headlineFirstBaseline = 604 + (4 - headlineLines.length) * (headlineLineHeight / 2);
+        const headlineY = Math.round(headlineFirstBaseline - headlineFontSize * 0.92);
+        const descriptionRaw = String(description || '');
+        const descriptionChars = Math.max(30, Math.ceil(descriptionRaw.length / 2));
+        const descriptionFontSize = Math.max(20, Math.min(41, Math.floor(41 * 30 / descriptionChars)));
+        const descriptionLineHeight = Math.round(descriptionFontSize * 1.1);
+        const descriptionLines = wrap(descriptionRaw, descriptionChars).slice(0, 2);
+        const descriptionBaseline = descriptionLines.length === 2 ? 1077 : 1100;
+        const descriptionY = Math.round(descriptionBaseline - descriptionFontSize * 0.92);
         const layers = [
           { type: 'image', path: templatePath, x: 0, y: 0, width: WIDTH, height: HEIGHT, fit: 'stretch' },
           // Rebuild the two source-template text zones, retaining the original
           // card composition instead of placing all text in one centered block.
           { type: 'rect', x: 60, y: 519, width: 508, height: 399, color: '#11151b' },
           { type: 'rect', x: 125, y: 1040, width: 737, height: 95, color: '#111318' },
-          { type: 'text', x: 73, y: 509, width: 450, height: 399, text: headlineLines.join('\n'), fontSize: 102, lineHeight: 99, maxLines: 4, bold: true, color: '#ffffff', align: 'left', verticalAlign: 'top', shadowColor: '#00b4ff', shadowRadius: 2, shadowDy: -2 },
-          { type: 'text', x: 72, y: 511, width: 450, height: 399, text: headlineLines.join('\n'), fontSize: 102, lineHeight: 99, maxLines: 4, bold: true, color: '#ffffff', align: 'left', verticalAlign: 'top', shadowColor: '#ff4a00', shadowRadius: 1, shadowDx: -1, shadowDy: 1 },
+          { type: 'text', x: 73, y: headlineY, width: 450, height: 399, text: headlineLines.join('\n'), fontSize: headlineFontSize, lineHeight: headlineLineHeight, maxLines: 4, bold: true, color: '#ffffff', align: 'left', verticalAlign: 'top', shadowColor: '#00b4ff', shadowRadius: 2, shadowDy: -2 },
+          { type: 'text', x: 72, y: headlineY + 2, width: 450, height: 399, text: headlineLines.join('\n'), fontSize: headlineFontSize, lineHeight: headlineLineHeight, maxLines: 4, bold: true, color: '#ffffff', align: 'left', verticalAlign: 'top', shadowColor: '#ff4a00', shadowRadius: 1, shadowDx: -1, shadowDy: 1 },
           { type: 'text', x: 73, y: 509, width: 450, height: 399, text: headlineLines.join('\n'), fontSize: 102, lineHeight: 99, maxLines: 4, bold: true, color: '#ffffff', align: 'left', verticalAlign: 'top' },
-          { type: 'text', x: 131, y: 1039, width: 700, height: 95, text: descriptionLines.join('\n'), fontSize: 41, lineHeight: 45, maxLines: 2, color: '#f1f1f1', align: 'left', verticalAlign: 'top' },
+          { type: 'text', x: 131, y: descriptionY, width: 700, height: 95, text: descriptionLines.join('\n'), fontSize: descriptionFontSize, lineHeight: descriptionLineHeight, maxLines: 2, color: '#f1f1f1', align: 'left', verticalAlign: 'top' },
         ];
         renderedPath = await native.renderNativeCanvasScene({
           width: WIDTH,
