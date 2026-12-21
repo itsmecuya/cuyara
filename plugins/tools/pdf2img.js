@@ -45,10 +45,30 @@ const { downloadMediaMessage } = (await import('@rexxhayanasi/elaina-baileys'))
           ], { stdio: ['ignore', 'ignore', 'pipe'] });
           let stderr = '';
           let settled = false;
+          const outputGuard = setInterval(() => {
+              try {
+                  const prefix = path.basename(outputPattern).replace('%d.jpg', '');
+                  let total = 0;
+                  for (const name of fs.readdirSync('/tmp')) {
+                      if (!name.startsWith(prefix) || !name.endsWith('.jpg')) continue;
+                      total += fs.statSync(path.join('/tmp', name)).size;
+                      if (total > MAX_RENDER_BYTES) {
+                          child.kill('SIGKILL');
+                          finish(new Error('Total hasil gambar melebihi batas 50 MB'));
+                          return;
+                      }
+                  }
+              } catch (error) {
+                  child.kill('SIGKILL');
+                  finish(error);
+              }
+          }, 250);
+          outputGuard.unref?.();
           const finish = error => {
               if (settled) return;
               settled = true;
               clearTimeout(timer);
+              clearInterval(outputGuard);
               error ? reject(error) : resolve();
           };
           child.stderr.on('data', chunk => { stderr = (stderr + chunk.toString()).slice(-4096); });
@@ -119,6 +139,12 @@ const { downloadMediaMessage } = (await import('@rexxhayanasi/elaina-baileys'))
       const outputPrefix = path.join('/tmp', `page_${id}_%d.jpg`);
 
       try {
+          const rawPdfMessage = qmsg.message || qmsg.msg || qmsg;
+          const documentMessage = rawPdfMessage.documentMessage || rawPdfMessage.documentWithCaptionMessage?.message?.documentMessage;
+          const declaredPdfBytes = Number(documentMessage?.fileLength ?? qmsg.fileSize ?? 0);
+          if (Number.isFinite(declaredPdfBytes) && declaredPdfBytes > MAX_PDF_BYTES) {
+              throw new Error('Ukuran PDF melebihi batas 20 MB');
+          }
           const pdfBuffer = await extractMediaBuffer(qmsg, client);
           if (!pdfBuffer) {
               return reply(`❌ *${toSmallCaps('Gagal mengunduh dokumen PDF!')}*`);
