@@ -53,7 +53,7 @@ const { downloadMediaMessage } = (await import('@rexxhayanasi/elaina-baileys'))
                   let total = 0;
                   for (const name of fs.readdirSync(tempDir)) {
                       if (!name.startsWith(prefix) || !name.endsWith('.jpg')) continue;
-                      total += fs.statSync(path.join('/tmp', name)).size;
+                      total += fs.statSync(path.join(tempDir, name)).size;
                       if (total > MAX_RENDER_BYTES) {
                           child.kill('SIGKILL');
                           finish(new Error('Total hasil gambar melebihi batas 50 MB'));
