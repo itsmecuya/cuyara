@@ -11,6 +11,8 @@ test('Twitter/X downloader validates input and bounds provider response', () => 
   assert.match(twitter, /MAX_PROVIDER_BYTES = 2 \* 1024 \* 1024/)
   assert.match(twitter, /AbortSignal\.timeout\(20_000\)/)
   assert.match(twitter, /JSON\.parse\(await readBoundedText\(response\)\)/)
+  assert.match(twitter, /replace\(\/[<>]\/g, ''\)/)
+  assert.doesNotMatch(twitter, /replace\(\/<\[\^>\]\*>\/g/)
 })
 
 test('Twitter/X media is DNS-pinned, streamed, capped and cleaned', () => {
