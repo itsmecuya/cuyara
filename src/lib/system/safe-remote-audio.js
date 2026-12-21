@@ -21,9 +21,15 @@ export function isPublicAddress(address) {
       const mapped = value.slice(7);
       return isIP(mapped) === 4 && isPublicAddress(mapped);
     }
-    return !(value === '::' || value === '::1' ||
-      value.startsWith('fc') || value.startsWith('fd') ||
-      value.startsWith('2001:db8:') || /^fe[89ab]/.test(value) || value.startsWith('ff'));
+    // Only allow globally-routable unicast space (2000::/3), then exclude
+    // protocol-assignment, documentation, 6to4 and other special-purpose blocks.
+    const [firstGroup, secondGroup] = value.split(':');
+    const first = Number.parseInt(firstGroup || '0', 16);
+    const second = Number.parseInt(secondGroup || '0', 16);
+    return first >= 0x2000 && first <= 0x3fff &&
+      !(first === 0x2001 && second <= 0x01ff) &&
+      !(first === 0x2001 && second === 0x0db8) &&
+      first !== 0x2002 && first !== 0x3fff;
   }
   return false;
 }
