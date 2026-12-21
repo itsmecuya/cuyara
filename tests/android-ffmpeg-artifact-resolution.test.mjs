@@ -12,3 +12,5 @@ test('Android PR build verifies the fallback FFmpegKitNext artifact by run', () 
   assert.match(workflow, /uses: actions\/download-artifact@v4/)
   assert.match(workflow, /Official FFmpegKitNext AAR is ready for Gradle packaging/)
 })
+
+// Keep this regression file on the Android workflow's PR path filter.
