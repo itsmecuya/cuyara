@@ -25,8 +25,8 @@ test('PDF split caps input, page count, selected pages and output', () => {
 test('PDF to JPG caps transfer sizes and validates provider host', () => {
   assert.match(toJpg, /MAX_PDF_BYTES = 20 \* 1024 \* 1024/);
   assert.match(toJpg, /MAX_RESULT_BYTES = 50 \* 1024 \* 1024/);
-  assert.match(toJpg, /maxBodyLength: MAX_PDF_BYTES/);
+  assert.match(toJpg, /maxBodyLength: MAX_PDF_BYTES \+ 1024 \* 1024/);
   assert.match(toJpg, /maxContentLength: MAX_RESULT_BYTES/);
   assert.match(toJpg, /serverUrl\.hostname\.endsWith\('\.ilovepdf\.com'\)/);
-  assert.match(toJpg, /!\/\^\[a-zA-Z0-9_-/);
+  assert.match(toJpg, /\{1,128\}/);
 });
