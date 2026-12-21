@@ -750,6 +750,46 @@ test("IQC has an Android-native fallback that renders a reaction bar, message bu
   assert.match(source, /unlink\(outputPath\)/);
 });
 
+test("native IQC renderer returns a non-empty image buffer from the authenticated Android scene bridge", async () => {
+  const fs = await import("node:fs");
+  const os = await import("node:os");
+  const path = await import("node:path");
+  const { generateNativeIQC } = await import("../plugins/canvas/iqc.js");
+  const oldPort = process.env.CUYARA_MEDIA_BRIDGE_PORT;
+  const oldToken = process.env.CUYARA_MEDIA_BRIDGE_TOKEN;
+  const originalFetch = globalThis.fetch;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cuyara-iqc-native-test-"));
+  const outputPath = path.join(dir, "native-iqc.png");
+  fs.writeFileSync(outputPath, Buffer.alloc(2048, 7));
+  process.env.CUYARA_MEDIA_BRIDGE_PORT = "43213";
+  process.env.CUYARA_MEDIA_BRIDGE_TOKEN = "d".repeat(48);
+  let request;
+  globalThis.fetch = async (url, options = {}) => {
+    request = { url: String(url), options };
+    return { ok: true, status: 200, json: async () => ({ ok: true, path: outputPath }) };
+  };
+  try {
+    const result = await generateNativeIQC("Pesan uji CUYARA native renderer", "12.34", {});
+    assert.equal(result.success, true);
+    assert.equal(result.mimeType, "image/png");
+    assert.ok(result.image.length >= 1024);
+    assert.ok(request.url.endsWith("/canvas/scene"));
+    assert.equal(request.options.headers["x-cuyara-media-token"], "d".repeat(48));
+    const payload = JSON.parse(request.options.body);
+    assert.ok(payload.layers.some(layer => layer.type === "roundrect" && layer.color === "#272b2a"));
+    assert.ok(payload.layers.some(layer => layer.type === "text" && layer.text.includes("Pesan uji CUYARA")));
+    assert.ok(payload.layers.some(layer => layer.type === "text" && layer.text === "Hapus"));
+    assert.equal(fs.existsSync(outputPath), false, "temporary native output must be removed after reading");
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (oldPort === undefined) delete process.env.CUYARA_MEDIA_BRIDGE_PORT;
+    else process.env.CUYARA_MEDIA_BRIDGE_PORT = oldPort;
+    if (oldToken === undefined) delete process.env.CUYARA_MEDIA_BRIDGE_TOKEN;
+    else process.env.CUYARA_MEDIA_BRIDGE_TOKEN = oldToken;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("structured Canvas scene validates layers and sends them to the authenticated native renderer", async () => {
   const oldPort = process.env.CUYARA_MEDIA_BRIDGE_PORT;
   const oldToken = process.env.CUYARA_MEDIA_BRIDGE_TOKEN;
