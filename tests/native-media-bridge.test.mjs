@@ -8,6 +8,7 @@ import {
   getNativeMediaCapabilities,
   isNativeMediaBridgeConfigured,
   renderNativeStickerCanvas,
+  renderNativeCanvasScene,
   renderNativePdfPage,
 } from "../src/lib/system/native-media-bridge.js";
 
@@ -24,6 +25,10 @@ test("Android media bridge is unavailable without JNI-injected loopback credenti
     );
     await assert.rejects(
       renderNativeStickerCanvas({ width: 256, height: 256 }),
+      (error) => error.code === "CUYARA_MEDIA_BRIDGE_UNAVAILABLE",
+    );
+    await assert.rejects(
+      renderNativeCanvasScene({ width: 640, height: 640, layers: [{ type: "text", text: "CUYARA" }] }),
       (error) => error.code === "CUYARA_MEDIA_BRIDGE_UNAVAILABLE",
     );
     await assert.rejects(
@@ -718,3 +723,39 @@ test("PDF tools use Android PdfRenderer and the shared FFmpeg image backend inst
   assert.match(processor, /inputArgs = \[\]/);
   assert.match(processor, /maxPixels = 0/);
 });
+
+test("structured Canvas scene validates layers and sends them to the authenticated native renderer", async () => {
+  const oldPort = process.env.CUYARA_MEDIA_BRIDGE_PORT;
+  const oldToken = process.env.CUYARA_MEDIA_BRIDGE_TOKEN;
+  const originalFetch = globalThis.fetch;
+  process.env.CUYARA_MEDIA_BRIDGE_PORT = "43212";
+  process.env.CUYARA_MEDIA_BRIDGE_TOKEN = "c".repeat(48);
+  const requests = [];
+  globalThis.fetch = async (url, options = {}) => {
+    requests.push({ url: String(url), options });
+    return { ok: true, status: 200, json: async () => ({ ok: true, path: "/data/user/0/com.cuyara.pro/cache/cuyara-native-media/scene-test.png" }) };
+  };
+  try {
+    await assert.rejects(renderNativeCanvasScene({ width: 0, height: 512, layers: [{ type: "text", text: "x" }] }), TypeError);
+    await assert.rejects(renderNativeCanvasScene({ width: 512, height: 512, layers: [] }), TypeError);
+    await assert.rejects(renderNativeCanvasScene({ width: 512, height: 512, layers: [{ type: "script", text: "bad" }] }), TypeError);
+    const layers = [
+      { type: "rect", x: 0, y: 0, width: 512, height: 512, color: "#111111" },
+      { type: "text", x: 24, y: 80, width: 464, height: 220, text: "CUYARA\\nVisionary", fontSize: 44, bold: true, align: "center", verticalAlign: "center", color: "#ffffff", strokeColor: "#220044", strokeWidth: 2, shadowRadius: 4 }
+    ];
+    const output = await renderNativeCanvasScene({ width: 512, height: 512, backgroundColor: 0, layers });
+    assert.match(output, /scene-test\\.png$/);
+    assert.equal(requests.length, 1);
+    assert.match(requests[0].url, /127\\.0\\.0\\.1:43212\\/canvas\\/scene$/);
+    assert.equal(requests[0].options.headers["x-cuyara-media-token"], "c".repeat(48));
+    const payload = JSON.parse(requests[0].options.body);
+    assert.deepEqual(payload.layers, layers);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (oldPort === undefined) delete process.env.CUYARA_MEDIA_BRIDGE_PORT;
+    else process.env.CUYARA_MEDIA_BRIDGE_PORT = oldPort;
+    if (oldToken === undefined) delete process.env.CUYARA_MEDIA_BRIDGE_TOKEN;
+    else process.env.CUYARA_MEDIA_BRIDGE_TOKEN = oldToken;
+  }
+});
+
