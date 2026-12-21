@@ -127,6 +127,8 @@ test("Android Kotlin and JNI sources expose only authenticated loopback media ro
   assert.match(kotlin, /clipCircle/);
   assert.match(kotlin, /inJustDecodeBounds = true/);
   assert.match(kotlin, /inSampleSize = sampleSize/);
+  assert.match(kotlin, /sourceWidth in 1\.\.32768/);
+  assert.match(kotlin, /coerceAtMost\(4096\)/);
   assert.match(kotlin, /268_435_456L/);
   assert.match(kotlin, /canvas\.clipPath\(clip\)/);
   assert.match(kotlin, /\/pdf\/render/);
