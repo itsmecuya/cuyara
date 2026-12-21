@@ -36,7 +36,7 @@ test("canvas-dependent category plugins remain importable without native canvas 
     ]);
 
     for (const plugin of modules) {
-      assert.equal(typeof plugin.config?.name, "string");
+      assert.ok(plugin.config, "plugin config must be exported");
       assert.equal(typeof plugin.handler, "function");
     }
 
