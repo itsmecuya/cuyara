@@ -7,7 +7,11 @@
 ————–· 「 YT : @ITSME-CUYA 」·–————
  */
 import axios from 'axios'
-import { createCanvas, loadImage, GlobalFonts } from '@napi-rs/canvas'
+import { tryGetCanvas } from '../../src/lib/system/canvas-loader.js'
+
+let createCanvas = null
+let loadImage = null
+let GlobalFonts = null
 import { getRuntimeTempDir } from '../../src/lib/system/runtime-env.js'
 import { writeFile, mkdir } from 'node:fs/promises'
 import { existsSync, unlinkSync } from 'node:fs'
@@ -82,6 +86,13 @@ async function download(url) {
 }
 
 async function setupEnv() {
+  if (!createCanvas || !loadImage || !GlobalFonts) {
+    const canvasModule = await tryGetCanvas()
+    if (!canvasModule) {
+      throw new Error('Canvas native dependency tidak tersedia pada perangkat ini.')
+    }
+    ;({ createCanvas, loadImage, GlobalFonts } = canvasModule)
+  }
   if (!bgImgBuffer) bgImgBuffer = await download(BG_URL)
   if (!fontsLoaded) {
     GlobalFonts.register(await download(FONT_URL), 'InterIG')
