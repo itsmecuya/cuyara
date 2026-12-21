@@ -14,6 +14,10 @@ import _elysiaConfig from '../../../config.js'
 import { ElysiaEngine } from './elysia-engine.js'
 import { getDbBaseDir, getRuntimeTempDir } from './runtime-env.js'
 import axios from 'axios'
+import { Agent } from 'undici'
+import { Readable, Transform } from 'node:stream'
+import { pipeline } from 'node:stream/promises'
+import { resolvePublicHttpsTarget, createPinnedLookup } from './safe-remote-audio.js'
 import crypto from 'crypto'
 import fs, { promises, mkdirSync } from 'fs'
 import path, { join } from 'path'
@@ -50,45 +54,73 @@ function extractVideoId(url) {
   return String(url || "").match(YOUTUBE_ID_REGEX)?.[1] || null;
 }
 
-async function fallbackToMp3Buffer(url) {
+async function fallbackToMp3Buffer(rawUrl) {
+  const MAX_INPUT_BYTES = 100 * 1024 * 1024;
+  const MAX_OUTPUT_BYTES = 50 * 1024 * 1024;
+  const MAX_REDIRECTS = 3;
   const tempDir = getRuntimeTempDir('tmp');
   if (!fs.existsSync(tempDir)) fs.mkdirSync(tempDir, { recursive: true });
 
   const id = crypto.randomBytes(6).toString("hex");
   const inputPath = path.join(tempDir, `ytfb_${id}.bin`);
   const outputPath = path.join(tempDir, `ytfb_${id}.mp3`);
+  let current;
+  try { current = new URL(rawUrl); } catch { throw new Error("URL audio fallback tidak valid"); }
 
   try {
-    const { data } = await axios.get(url, {
-      responseType: "arraybuffer",
-      timeout: 60000,
-    });
-
-    const buffer = Buffer.from(data);
-    if (!buffer.length) {
-      throw new Error("Audio fallback kosong");
+    let received = 0;
+    let downloaded = false;
+    const signal = AbortSignal.timeout(60000);
+    for (let redirects = 0; redirects <= MAX_REDIRECTS; redirects++) {
+      const { hostname, addresses } = await resolvePublicHttpsTarget(current.toString());
+      const dispatcher = new Agent({ connect: { lookup: createPinnedLookup(hostname, addresses) } });
+      try {
+        const response = await fetch(current, {
+          dispatcher, redirect: "manual", signal,
+          headers: { "user-agent": "Mozilla/5.0" },
+        });
+        if ([301, 302, 303, 307, 308].includes(response.status)) {
+          const location = response.headers.get("location");
+          await response.body?.cancel().catch(() => {});
+          if (!location || redirects === MAX_REDIRECTS) throw new Error("Redirect audio fallback melebihi batas.");
+          current = new URL(location, current);
+          continue;
+        }
+        if (!response.ok || !response.body) throw new Error(`Unduhan audio fallback gagal (HTTP ${response.status}).`);
+        const declared = Number(response.headers.get("content-length") || 0);
+        if (declared > MAX_INPUT_BYTES) {
+          await response.body.cancel().catch(() => {});
+          throw new Error("Audio fallback melebihi batas 100 MB.");
+        }
+        const limiter = new Transform({
+          transform(chunk, encoding, callback) {
+            received += chunk.length;
+            if (received > MAX_INPUT_BYTES) return callback(new Error("Audio fallback melebihi batas 100 MB."));
+            callback(null, chunk);
+          },
+        });
+        await pipeline(Readable.fromWeb(response.body), limiter, fs.createWriteStream(inputPath, { flags: "wx" }), { signal });
+        downloaded = true;
+        break;
+      } finally {
+        await dispatcher.close().catch(() => {});
+      }
     }
-
-    fs.writeFileSync(inputPath, buffer);
+    if (!downloaded || !received) throw new Error("Audio fallback kosong atau redirect tidak valid.");
 
     await runFfmpeg(
-      ['-y', '-i', inputPath, '-vn', '-map_metadata', '-1', '-ac', '2', '-ar', '44100', '-c:a', 'libmp3lame', '-b:a', '192k', outputPath],
+      ['-y', '-i', inputPath, '-vn', '-map_metadata', '-1', '-ac', '2', '-ar', '44100', '-c:a', 'libmp3lame', '-b:a', '192k', '-fs', String(MAX_OUTPUT_BYTES), outputPath],
       { timeoutMs: 120000 },
     );
 
-    const mp3Buffer = fs.readFileSync(outputPath);
-    if (!mp3Buffer.length) {
-      throw new Error("Konversi fallback ke MP3 gagal");
+    const outputStat = fs.statSync(outputPath);
+    if (!outputStat.isFile() || outputStat.size <= 0 || outputStat.size > MAX_OUTPUT_BYTES) {
+      throw new Error("Hasil MP3 fallback kosong atau melebihi batas 50 MB.");
     }
-
-    return mp3Buffer;
+    return fs.readFileSync(outputPath);
   } finally {
-    try {
-      if (fs.existsSync(inputPath)) fs.unlinkSync(inputPath);
-    } catch {}
-    try {
-      if (fs.existsSync(outputPath)) fs.unlinkSync(outputPath);
-    } catch {}
+    try { if (fs.existsSync(inputPath)) fs.unlinkSync(inputPath); } catch {}
+    try { if (fs.existsSync(outputPath)) fs.unlinkSync(outputPath); } catch {}
   }
 }
 
