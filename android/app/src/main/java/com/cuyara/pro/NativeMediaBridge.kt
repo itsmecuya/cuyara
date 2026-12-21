@@ -512,11 +512,22 @@ class NativeMediaBridge(context: Context) {
   }
 
   fun resolveAppFile(path: String): File {
-    val candidate = File(path).canonicalFile
-    val roots = listOf(appContext.filesDir.canonicalFile, appContext.cacheDir.canonicalFile)
-    require(roots.any { root -> candidate.toPath().startsWith(root.toPath()) }) {
+    require(path.isNotBlank() && path.length <= 4096 && !path.contains('\u0000')) {
+      "Path file media tidak valid."
+    }
+
+    // Resolve symlinks and traversal before checking containment. A plain
+    // string-prefix check on the uncanonicalized input is not sufficient.
+    val candidatePath = File(path).canonicalPath
+    val rootPaths = listOf(appContext.filesDir, appContext.cacheDir).map { it.canonicalPath }
+    val isInsidePrivateRoot = rootPaths.any { rootPath ->
+      candidatePath.startsWith(rootPath + File.separator)
+    }
+    require(isInsidePrivateRoot) {
       "Akses file media di luar direktori privat aplikasi ditolak."
     }
+
+    val candidate = File(candidatePath)
     require(candidate.isFile) { "File media tidak ditemukan." }
     return candidate
   }
