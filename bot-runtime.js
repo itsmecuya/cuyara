@@ -667,6 +667,37 @@ function isSocketStale(sock, acc) {
   return Boolean(!sock || acc?.manualStop || (Object.prototype.hasOwnProperty.call(acc, "sock") && acc.sock !== sock));
 }
 
+/**
+ * A socket is usable only while it is still the account's current, connected
+ * transport. This prevents in-flight plugin handlers from sending through a
+ * WebSocket that has already emitted connection.update: close.
+ */
+export function isSocketOperational(sock, acc) {
+  if (isSocketStale(sock, acc) || acc?.status !== "connected") return false;
+  const ws = sock?.ws;
+  if (ws?.isOpen === false) return false;
+  const readyState = ws?.socket?.readyState ?? ws?.readyState;
+  // WebSocket.OPEN is 1. Unknown implementations are allowed when Baileys
+  // does not expose readyState; account/socket identity remains authoritative.
+  if (typeof readyState === "number" && readyState !== 1) return false;
+  return true;
+}
+
+function createSocketClosedError() {
+  const error = new Error("Pengiriman dibatalkan: koneksi WhatsApp sudah terputus.");
+  error.code = "CUYARA_SOCKET_CLOSED";
+  return error;
+}
+
+function isSocketClosedError(error) {
+  const code = String(error?.code || "").toUpperCase();
+  const message = String(error?.message || error || "").toLowerCase();
+  return code === "CUYARA_SOCKET_CLOSED" ||
+    message.includes("connection closed") ||
+    message.includes("socket is closed") ||
+    message.includes("websocket is not open");
+}
+
 async function fetchLiveSubscriptions(sock, label, logFn) {
   if (typeof sock?.newsletterSubscribed !== "function") {
     return { known: false, ids: new Set(), unavailable: true };
@@ -2361,12 +2392,37 @@ export async function startAccount(accountId, { method = "pairing", phoneNumber 
 
     const origSend = sock.sendMessage.bind(sock);
     sock.sendMessage = async (jid, content, options) => {
-      const res = await origSend(jid, content, options);
+      if (!isSocketOperational(sock, acc)) throw createSocketClosedError();
+      let res;
+      try {
+        res = await origSend(jid, content, options);
+      } catch (err) {
+        // A disconnect can race the WebSocket state check while Baileys is
+        // resolving USync devices. Normalize that expected race and never
+        // leak the internal sendRawMessage stack into plugin error handling.
+        if (!isSocketOperational(sock, acc) || isSocketClosedError(err)) {
+          throw createSocketClosedError();
+        }
+        throw err;
+      }
       if (res?.key?.id && res?.message) {
         sentMessages.set(res.key.id, res.message);
         sentMessages.set(`${res.key.remoteJid || jid}:${res.key.id}`, res.message);
       }
       return res;
+    };
+
+    const origRelay = sock.relayMessage.bind(sock);
+    sock.relayMessage = async (jid, message, options) => {
+      if (!isSocketOperational(sock, acc)) throw createSocketClosedError();
+      try {
+        return await origRelay(jid, message, options);
+      } catch (err) {
+        if (!isSocketOperational(sock, acc) || isSocketClosedError(err)) {
+          throw createSocketClosedError();
+        }
+        throw err;
+      }
     };
 
     sock.ev.on("creds.update", async () => {
@@ -2723,9 +2779,12 @@ export async function startAccount(accountId, { method = "pairing", phoneNumber 
     });
 
     sock.ev.on("messages.upsert", async ({ messages, type }) => {
-      if (type !== "notify" || !Array.isArray(messages)) return;
+      if (type !== "notify" || !Array.isArray(messages) || !isSocketOperational(sock, acc)) return;
       const db = getDatabase();
       for (const msg of messages) {
+        // Stop processing the remainder of a batch as soon as this socket is
+        // replaced or closed; a handler must not outlive its connection.
+        if (!isSocketOperational(sock, acc)) break;
         try {
           if (!msg?.message) continue;
           const chat = msg.key?.remoteJid || "";
@@ -2740,6 +2799,7 @@ export async function startAccount(accountId, { method = "pairing", phoneNumber 
           }
 
           await handleAntiTagSW(msg, sock, db).catch(() => {});
+          if (!isSocketOperational(sock, acc)) break;
 
           if (!msg.key?.fromMe) {
             const preview = extractPreview(msg.message);
@@ -2794,6 +2854,7 @@ export async function startAccount(accountId, { method = "pairing", phoneNumber 
           }
 
           let timeoutHandle = null;
+          if (!isSocketOperational(sock, acc)) break;
           const handlerRes = await Promise.race([
             messageHandler(msg, sock),
             new Promise((_, reject) => {
@@ -2814,6 +2875,10 @@ export async function startAccount(accountId, { method = "pairing", phoneNumber 
             recordPluginRun(handlerRes.command, handlerRes.ok, handlerRes.elapsedMs || 0, handlerRes.error || "");
           }
         } catch (err) {
+          if (isSocketClosedError(err) || isSocketStale(sock, acc)) {
+            pushLog("warn", "send", `[${acc.label}] Operasi pesan dihentikan karena socket WhatsApp sudah terputus; menunggu koneksi pulih.`);
+            break;
+          }
           if (err?.message !== "Handler timeout") {
             pushLog("err", "handler", `[${acc.label}] ${err?.message || String(err)}`);
           }
