@@ -15,7 +15,11 @@ const require = createRequire(import.meta.url);
 let _generateIQC = null;
 function getGenerateIQC() {
     if (!_generateIQC) {
-        ({ generateIQC: _generateIQC } = require('iqc-canvas'));
+        const mod = require('iqc-canvas');
+        _generateIQC = mod?.generateIQC || mod?.default?.generateIQC || mod?.default;
+        if (typeof _generateIQC !== 'function') {
+            throw new Error('Export generateIQC tidak ditemukan pada paket iqc-canvas.');
+        }
     }
     return _generateIQC;
 }
