@@ -13,7 +13,7 @@ import { promisify } from 'util'
 const execAsync = promisify(exec);
 const pluginConfig = {
     name: 'system',
-    alias: ['ram', 'cpu', 'disk', 'latency', 'ping'],
+    alias: ['ram', 'cpu', 'disk', 'syslatency'],
     category: 'main',
     description: 'Menampilkan informasi sistem (RAM, CPU, Disk, Latency)',
     usage: '.ram | .cpu | .disk | .ping',
@@ -104,7 +104,8 @@ async function handler(m, { sock }) {
             }
             break;
 
-            case 'latency': {
+            case 'latency':
+            case 'syslatency': {
                 const timestamp = m.messageTimestamp ? m.messageTimestamp * 1000 : Date.now();
                 const now = Date.now();
                 const latency = now - timestamp;
