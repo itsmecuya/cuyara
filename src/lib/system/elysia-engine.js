@@ -23,6 +23,7 @@ import _eChildProcess, { exec as _eExec, spawn as _eSpawn } from 'child_process'
 import { promisify as _ePromisify } from 'util'
 import { createRequire as _eCreateRequire } from 'node:module'
 import { getAppDir, getDbBaseDir } from './runtime-env.js'
+import { processImageWithFfmpeg } from './image-processor.js'
 import _sQs from 'qs'
 import * as _sCheerio from 'cheerio'
 import _sFetch from 'node-fetch'
@@ -446,7 +447,6 @@ const ElysiaEngine = (() => {
   }
 
   async function sendImageAsSticker(sock, jid, input, quoted, meta = {}) {
-    const sharp = (await import('sharp')).default
     let buf = input
     if (typeof input === 'string' && /^https?:\/\//i.test(input)) {
       const r = await axios.get(input, { responseType: 'arraybuffer', timeout: 30000 })
@@ -454,9 +454,25 @@ const ElysiaEngine = (() => {
     } else if (typeof input === 'string' && fs.existsSync(input)) {
       buf = fs.readFileSync(input)
     }
-    let webp = buf.slice(0, 4).toString() === 'RIFF'
+    if (!Buffer.isBuffer(buf) || buf.length === 0) {
+      throw new TypeError('Input stiker harus berupa Buffer atau path/URL media yang valid.')
+    }
+    // RIFF alone is not enough: WebP must also carry the WEBP signature.
+    const isWebp = buf.length >= 12 &&
+      buf.subarray(0, 4).toString('ascii') === 'RIFF' &&
+      buf.subarray(8, 12).toString('ascii') === 'WEBP'
+    let webp = isWebp
       ? buf
-      : await sharp(buf, { failOn: 'none' }).resize(512, 512, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } }).webp({ quality: 82 }).toBuffer()
+      : await processImageWithFfmpeg(
+          buf,
+          [
+            '-vf',
+            'scale=512:512:force_original_aspect_ratio=decrease,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=0x00000000,format=yuva420p',
+            '-c:v', 'libwebp',
+            '-quality', '82'
+          ],
+          { format: 'webp', timeoutMs: 120000 }
+        )
     webp = await addExifToWebp(webp, meta)
     return sock.sendMessage(jid, { sticker: webp }, quoted ? { quoted } : {})
   }
