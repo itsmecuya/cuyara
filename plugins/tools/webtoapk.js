@@ -7,6 +7,14 @@
 ————–· 「 YT : @ITSME-CUYA 」·–————
  */
 import { ElysiaRuntime } from '../../src/lib/system/bridge.js'
+import { Agent } from 'undici'
+import { randomUUID } from 'node:crypto'
+import fs from 'node:fs'
+import path from 'node:path'
+import { Readable, Transform } from 'node:stream'
+import { pipeline } from 'node:stream/promises'
+import { resolvePublicHttpsTarget, createPinnedLookup } from '../../src/lib/system/safe-remote-audio.js'
+import { getRuntimeTempDir } from '../../src/lib/system/runtime-env.js'
 
 const reactTo = ElysiaRuntime.reactTo;
 
@@ -33,6 +41,7 @@ const pluginConfig = {
   const POLL_INTERVAL_MS = 5_000
   const MAX_APK_BYTES = 100 * 1024 * 1024
   const MAX_ICON_BYTES = 5 * 1024 * 1024
+  const MAX_REDIRECTS = 3
 
   const DEFAULT_ICON = Buffer.from(
     '89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000a49444154789c63000100000500010d0a2d420000000049454e44ae426082',
@@ -43,7 +52,9 @@ const pluginConfig = {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
   function absUrl(u) {
-    return u.startsWith('http') ? u : `${BASE_URL}${u.startsWith('/') ? '' : '/'}${u}`
+    const parsed = new URL(String(u || ''), BASE_URL)
+    if (parsed.protocol !== 'https:' || parsed.username || parsed.password) throw new Error('URL APK harus HTTPS yang valid.')
+    return parsed.toString()
   }
 
   async function getBuildStatus(projectId) {
@@ -120,16 +131,54 @@ const pluginConfig = {
   }
 
   async function downloadApk(url) {
-    const res = await fetch(absUrl(url), {
-      headers: { 'User-Agent': UA, Referer: `${BASE_URL}/` },
-      signal: AbortSignal.timeout(180_000),
-    })
-    if (!res.ok) throw new Error(`Gagal unduh APK: HTTP ${res.status}`)
-    const len = Number(res.headers.get('content-length') || 0)
-    if (len > MAX_APK_BYTES) throw new Error('APK terlalu besar untuk dikirim (>100MB)')
-    const buf = Buffer.from(await res.arrayBuffer())
-    if (buf.length < 1000) throw new Error('File APK kosong / rusak')
-    return buf
+    let current = new URL(absUrl(url))
+    const controller = AbortSignal.timeout(180_000)
+    const tempDir = getRuntimeTempDir('tmp')
+    await fs.promises.mkdir(tempDir, { recursive: true })
+    const filePath = path.join(tempDir, `webtoapk_${randomUUID()}.apk`)
+    let received = 0
+    let saved = false
+    try {
+      for (let redirects = 0; redirects <= MAX_REDIRECTS; redirects++) {
+        const { hostname, addresses } = await resolvePublicHttpsTarget(current.toString())
+        const dispatcher = new Agent({ connect: { lookup: createPinnedLookup(hostname, addresses) } })
+        let response
+        try {
+          response = await fetch(current, {
+            dispatcher,
+            redirect: 'manual',
+            headers: { 'User-Agent': UA, Referer: `${BASE_URL}/` },
+            signal: controller,
+          })
+          if ([301, 302, 303, 307, 308].includes(response.status)) {
+            const location = response.headers.get('location')
+            await response.body?.cancel().catch(() => {})
+            if (!location || redirects === MAX_REDIRECTS) throw new Error('Redirect unduhan APK melebihi batas.')
+            current = new URL(location, current)
+            continue
+          }
+          if (!response.ok || !response.body) throw new Error(`Gagal unduh APK: HTTP ${response.status}`)
+          const declared = Number(response.headers.get('content-length') || 0)
+          if (declared > MAX_APK_BYTES) throw new Error('APK terlalu besar untuk dikirim (>100MB)')
+          const limiter = new Transform({
+            transform(chunk, encoding, callback) {
+              received += chunk.length
+              if (received > MAX_APK_BYTES) return callback(new Error('APK melebihi batas 100 MB.'))
+              callback(null, chunk)
+            },
+          })
+          await pipeline(Readable.fromWeb(response.body), limiter, fs.createWriteStream(filePath, { flags: 'wx' }), { signal: controller })
+          if (received < 1000) throw new Error('File APK kosong / rusak')
+          saved = true
+          return { filePath, size: received }
+        } finally {
+          await dispatcher.close().catch(() => {})
+        }
+      }
+      throw new Error('Redirect unduhan APK tidak valid.')
+    } finally {
+      if (!saved) await fs.promises.unlink(filePath).catch(() => {})
+    }
   }
 
   function sniffImage(buf) {
@@ -174,9 +223,10 @@ const pluginConfig = {
 
     let websiteUrl
     try {
-      websiteUrl = new URL(normalizeUrl(input.url)).toString()
-    } catch {
-      return reply('❌ URL website tidak valid.')
+      websiteUrl = (await resolvePublicHttpsTarget(new URL(normalizeUrl(input.url)).toString())).url.toString()
+      if (websiteUrl.length > 2048) throw new Error('URL terlalu panjang.')
+    } catch (error) {
+      return reply('❌ URL website harus HTTPS publik: ' + (error?.message || 'URL tidak valid.'))
     }
 
     const appName = input.name.slice(0, 40)
@@ -187,6 +237,7 @@ const pluginConfig = {
 
     if (activeChats.has(m.chat)) return reply('⏳ Masih ada proses build di chat ini, tunggu selesai dulu ya.')
     activeChats.add(m.chat)
+    let apkFilePath = ''
     await reactTo(sock, m, '⏳')
 
     try {
@@ -222,17 +273,18 @@ const pluginConfig = {
       const done = await waitForBuild(first)
 
       const apk = await downloadApk(done.downloadUrl)
+      apkFilePath = apk.filePath
       const safeName = appName.replace(/[\\/:*?"<>|]/g, '').trim() || 'app'
 
       await sock.sendMessage(m.chat, {
-        document: apk,
+        document: { url: apk.filePath },
         mimetype: 'application/vnd.android.package-archive',
         fileName: `${safeName}.apk`,
         caption:
           `✅ *APK berhasil dibuat*\n\n` +
           `> Nama   : ${appName}\n` +
           `> Package: ${first.packageName}\n` +
-          `> Ukuran : ${(apk.length / 1024 / 1024).toFixed(2)} MB`,
+          `> Ukuran : ${(apk.size / 1024 / 1024).toFixed(2)} MB`,
       }, { quoted: m })
 
       await reactTo(sock, m, '✅')
@@ -245,6 +297,7 @@ const pluginConfig = {
       return reply(`❌ *Gagal membuat APK*\n\n> ${msg}`)
     } finally {
       activeChats.delete(m.chat)
+      if (apkFilePath) await fs.promises.unlink(apkFilePath).catch(() => {})
     }
   }
 
