@@ -3,7 +3,6 @@
 ✧ bot name: CUYARA Automation
 ✧ creator/dev: SURYA ALFARIZKY @ITSME.CUYA
  */
-import { ElysiaRuntime } from '../../src/lib/system/bridge.js'
 import fs from 'node:fs'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
@@ -106,11 +105,13 @@ async function handler(m, { sock }) {
     const apiController = new AbortController();
     const apiTimeout = setTimeout(() => apiController.abort(), REQUEST_TIMEOUT_MS);
     let repoInfo;
+    let repoData;
     try {
       repoInfo = await fetch(`https://api.github.com/repos/${encodeURIComponent(username)}/${encodeURIComponent(repo)}`, {
         signal: apiController.signal,
         headers: { accept: 'application/vnd.github+json', 'user-agent': 'CUYARA-Pro' },
       });
+      if (repoInfo.ok) repoData = await repoInfo.json();
     } finally {
       clearTimeout(apiTimeout);
     }
@@ -118,7 +119,6 @@ async function handler(m, { sock }) {
       await m.react('❌');
       return m.reply(`❌ Repository \`${username}/${repo}\` tidak ditemukan atau tidak publik.`);
     }
-    const repoData = await repoInfo.json();
     const selectedBranch = branch || repoData.default_branch || 'main';
     const branchPath = selectedBranch.split('/').map(encodeURIComponent).join('/');
     const archiveUrl = `https://codeload.github.com/${encodeURIComponent(username)}/${encodeURIComponent(repo)}/zip/refs/heads/${branchPath}`;
