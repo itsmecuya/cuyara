@@ -9,7 +9,6 @@
 import { ElysiaRuntime } from '../../src/lib/system/bridge.js'
 import axios from 'axios'
 import FormData from 'form-data'
-import * as _canvas from '@napi-rs/canvas'
 
 const te = ElysiaRuntime.te;
 const defaultAvatar = ElysiaRuntime.defaultAvatar;
