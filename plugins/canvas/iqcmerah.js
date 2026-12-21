@@ -6,7 +6,17 @@
 ✧ channel: https://whatsapp.com/channel/0029Vb9lh6PC6Zvq7Mq3H40d
 ————–· 「 YT : @ITSME-CUYA 」·–————
  */
-import { createCanvas, loadImage, GlobalFonts } from '@napi-rs/canvas';
+let createCanvas = null
+let loadImage = null
+let GlobalFonts = null
+import { tryGetCanvas } from '../../src/lib/system/canvas-loader.js'
+async function ensureCanvas() {
+  if (createCanvas) return
+  const canvasModule = await tryGetCanvas()
+  if (!canvasModule) throw new Error('Canvas native dependency tidak tersedia pada perangkat ini.')
+  Object.assign(globalThis, {})
+  createCanvas = canvasModule.createCanvas; loadImage = canvasModule.loadImage; GlobalFonts = canvasModule.GlobalFonts
+}
 import { getRuntimeTempDir } from '../../src/lib/system/runtime-env.js';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
@@ -416,6 +426,7 @@ async function renderIQCMerah(text, timeStr, outputPath) {
 }
 
 async function handler(m, { sock, text }) {
+  await ensureCanvas()
     if (!existsSync(TEMPLATE_PATH)) {
         return m.reply('⚠️ Template belum ada.\n\nLetakkan gambar template di:\n`assets/image/iqcmerah-template.png`')
     }
