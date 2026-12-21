@@ -84,7 +84,8 @@ export async function renderNativeStickerCanvas({
 
 /**
  * Render a declarative multi-layer scene with Android's native Canvas.
- * Supported layer types: text, image, rect, roundrect, circle, and line.\n * Text uses pixel coordinates; image paths are checked again by native code.
+ * Supported layer types: text, image, rect, roundrect, circle, and line.
+ * Text uses pixel coordinates; image paths are checked again by native code.
  * Image paths are validated again by Kotlin against app-private storage.
  */
 export async function renderNativeCanvasScene({
