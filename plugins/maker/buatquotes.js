@@ -7,7 +7,7 @@
 ————–· 「 YT : @ITSME-CUYA 」·–————
  */
 import { ElysiaRuntime } from '../../src/lib/system/bridge.js'
-import { createCanvas, loadImage, GlobalFonts } from '@napi-rs/canvas';
+import { getCanvas } from '../../src/lib/system/canvas-loader.js';
 import { writeFile, mkdir } from 'node:fs/promises';
 import { existsSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
@@ -131,7 +131,7 @@ import { join } from 'node:path';
     return Buffer.from(await res.arrayBuffer());
   }
 
-  async function setupEnv(bg) {
+  async function setupEnv(bg, canvasModule) {
     let bgBuffer = bgCache.get(bg.name);
     if (!bgBuffer) {
       bgBuffer = await download(bg.url);
@@ -139,8 +139,8 @@ import { join } from 'node:path';
     }
 
     if (!fontsLoaded) {
-      GlobalFonts.register(await download(FONT_QUOTE.url), FONT_QUOTE.family);
-      GlobalFonts.register(await download(FONT_USERNAME.url), FONT_USERNAME.family);
+      canvasModule.GlobalFonts.register(await download(FONT_QUOTE.url), FONT_QUOTE.family);
+      canvasModule.GlobalFonts.register(await download(FONT_USERNAME.url), FONT_USERNAME.family);
       fontsLoaded = true;
     }
 
@@ -244,7 +244,9 @@ import { join } from 'node:path';
     const bg = BACKGROUNDS[bgId];
     if (!bg) throw new Error(`Background nomor ${bgId} tidak ditemukan`);
 
-    const bgBuffer = await setupEnv(bg);
+    const canvasModule = await getCanvas();
+    const bgBuffer = await setupEnv(bg, canvasModule);
+    const { createCanvas, loadImage } = canvasModule;
 
     const canvas = createCanvas(CANVAS_SIZE.width, CANVAS_SIZE.height);
     const ctx = canvas.getContext('2d');
