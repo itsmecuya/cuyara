@@ -72,8 +72,11 @@ function walkSource(dir) {
         "import\\s+[^\\n;]*?from\\s*['\\\"]" + escaped + "(?:/[^'\\\"]*)?['\\\"]",
       );
       const sideEffectPattern = new RegExp("import\\s*['\\\"]" + escaped + "(?:/[^'\\\"]*)?['\\\"]");
+      const dynamicPattern = new RegExp("import\\s*\\(\\s*['\\\"]" + escaped + "(?:/[^'\\\"]*)?['\\\"]\\s*\\)");
       const commonJsPattern = new RegExp("require\\s*\\(\\s*['\\\"]" + escaped + "(?:/[^'\\\"]*)?['\\\"]\\s*\\)");
-      if (eagerPattern.test(source) || sideEffectPattern.test(source) || commonJsPattern.test(source)) eagerNativeImports.push(`${full}: ${dependency}`);
+      if (eagerPattern.test(source) || sideEffectPattern.test(source) || dynamicPattern.test(source) || commonJsPattern.test(source)) {
+        eagerNativeImports.push(`${full}: ${dependency}`);
+      }
     }
     // Catch commands that bypass the shared FFmpeg resolver entirely.
     // Android has no desktop ffmpeg executable in PATH; route these calls
@@ -88,7 +91,7 @@ addCheck(
   eagerNativeImports.length === 0,
   eagerNativeImports.length
     ? eagerNativeImports.join("; ")
-    : "No static imports of stripped Sharp/WebRTC/desktop FFmpeg packages in plugins/ or src/",
+    : "No imports (static or dynamic) of stripped Sharp/WebRTC/desktop FFmpeg packages in plugins/ or src/",
 );
 
 addCheck(
