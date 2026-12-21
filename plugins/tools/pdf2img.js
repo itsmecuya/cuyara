@@ -141,6 +141,7 @@ const { downloadMediaMessage } = (await import('@rexxhayanasi/elaina-baileys'))
       fs.mkdirSync(tempDir, { recursive: true });
       const tempPdfPath = path.join(tempDir, `pdf_${id}.pdf`);
       const outputPrefix = path.join(tempDir, `page_${id}_%d.jpg`);
+      const nativeOutputPaths = [];
 
       try {
           const rawPdfMessage = qmsg.message || qmsg.msg || qmsg;
@@ -165,18 +166,21 @@ const { downloadMediaMessage } = (await import('@rexxhayanasi/elaina-baileys'))
                   maxWidth: 1440,
                   maxHeight: 1800,
               });
+              nativeOutputPaths.push(firstPage.path);
               const totalPages = Number(firstPage.pageCount);
               if (!Number.isInteger(totalPages) || totalPages < 1) throw new Error('Jumlah halaman PDF tidak valid.');
               if (totalPages > MAX_PDF_PAGES) throw new Error(`PDF melebihi batas ${MAX_PDF_PAGES} halaman`);
               let renderedBytes = 0;
               const rendered = [firstPage];
               for (let pageIndex = 1; pageIndex < totalPages; pageIndex++) {
-                  rendered.push(await renderNativePdfPage({
+                  const renderedPage = await renderNativePdfPage({
                       sourcePath: tempPdfPath,
                       pageIndex,
                       maxWidth: 1440,
                       maxHeight: 1800,
-                  }));
+                  });
+                  nativeOutputPaths.push(renderedPage.path);
+                  rendered.push(renderedPage);
               }
               for (const item of rendered) {
                   const filePath = item.path;
@@ -254,6 +258,9 @@ const { downloadMediaMessage } = (await import('@rexxhayanasi/elaina-baileys'))
       } catch (e) {
           console.error('[PDF2IMG ERROR]', e);
           if (fs.existsSync(tempPdfPath)) fs.unlinkSync(tempPdfPath);
+          for (const filePath of nativeOutputPaths) {
+              try { if (fs.existsSync(filePath)) fs.unlinkSync(filePath); } catch {}
+          }
           for (const f of fs.readdirSync(tempDir).filter(name => name.startsWith(`page_${id}_`) && name.endsWith('.jpg'))) {
               try { fs.unlinkSync(path.join(tempDir, f)); } catch {}
           }

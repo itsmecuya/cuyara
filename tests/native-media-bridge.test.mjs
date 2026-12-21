@@ -700,6 +700,8 @@ test("PDF tools use Android PdfRenderer and the shared FFmpeg image backend inst
   const img2pdf = fs.readFileSync("plugins/tools/img2pdf.js", "utf8");
   const processor = fs.readFileSync("src/lib/system/image-processor.js", "utf8");
   assert.match(pdf2img, /renderNativePdfPage/);
+  assert.match(pdf2img, /nativeOutputPaths\.push/);
+  assert.match(pdf2img, /for \(const filePath of nativeOutputPaths\)/);
   assert.match(pdf2img, /isNativeMediaBridgeConfigured/);
   assert.match(pdf2img, /getRuntimeTempDir/);
   assert.match(pdf2img, /renderPdf\(tempPdfPath, outputPrefix, tempDir\)/);
