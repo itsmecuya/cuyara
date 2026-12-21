@@ -20,7 +20,7 @@
     "plugin"
   ],
   "author": "SURYA ALFARIZKY (@ITSME.CUYA)",
-  "license": "UNLICENSED",
+  "license": "SEE LICENSE IN LICENSE",
   "type": "module",
   "engines": {
     "node": ">=22.0.0"
