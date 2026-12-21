@@ -190,17 +190,24 @@ async function generate(headline, description, options = {}) {
           if (line) lines.push(line);
           return lines;
         };
-        const lines = [
-          ...wrap(String(headline || '').toUpperCase(), 19).slice(0, 4),
-          ...wrap(String(description || ''), 34).slice(0, 2),
-        ].slice(0, 6);
-        renderedPath = await native.renderNativeStickerCanvas({
+        const headlineLines = wrap(String(headline || '').toUpperCase(), 13).slice(0, 4);
+        const descriptionLines = wrap(String(description || ''), 30).slice(0, 2);
+        const layers = [
+          { type: 'image', path: templatePath, x: 0, y: 0, width: WIDTH, height: HEIGHT, fit: 'stretch' },
+          // Rebuild the two source-template text zones, retaining the original
+          // card composition instead of placing all text in one centered block.
+          { type: 'rect', x: 60, y: 519, width: 508, height: 399, color: '#11151b' },
+          { type: 'rect', x: 125, y: 1040, width: 737, height: 95, color: '#111318' },
+          { type: 'text', x: 73, y: 509, width: 450, height: 399, text: headlineLines.join('\n'), fontSize: 102, lineHeight: 99, maxLines: 4, bold: true, color: '#ffffff', align: 'left', verticalAlign: 'top', shadowColor: '#00b4ff', shadowRadius: 2, shadowDy: -2 },
+          { type: 'text', x: 72, y: 511, width: 450, height: 399, text: headlineLines.join('\n'), fontSize: 102, lineHeight: 99, maxLines: 4, bold: true, color: '#ffffff', align: 'left', verticalAlign: 'top', shadowColor: '#ff4a00', shadowRadius: 1, shadowDx: -1, shadowDy: 1 },
+          { type: 'text', x: 73, y: 509, width: 450, height: 399, text: headlineLines.join('\n'), fontSize: 102, lineHeight: 99, maxLines: 4, bold: true, color: '#ffffff', align: 'left', verticalAlign: 'top' },
+          { type: 'text', x: 131, y: 1039, width: 700, height: 95, text: descriptionLines.join('\n'), fontSize: 41, lineHeight: 45, maxLines: 2, color: '#f1f1f1', align: 'left', verticalAlign: 'top' },
+        ];
+        renderedPath = await native.renderNativeCanvasScene({
           width: WIDTH,
           height: HEIGHT,
-          text: lines.join('\n'),
-          textColor: -1,
-          fontSizePx: 48,
-          sourceImagePath: templatePath,
+          backgroundColor: 0,
+          layers,
         });
         return fs.readFileSync(renderedPath);
       } finally {
