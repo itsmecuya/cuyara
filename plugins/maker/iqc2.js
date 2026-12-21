@@ -12,7 +12,8 @@ import fs from 'fs'
 import https from 'https'
 import http from 'http'
 import FormData from 'form-data'
-import { createCanvas, loadImage, GlobalFonts } from '@napi-rs/canvas'
+import { getCanvas } from '../../src/lib/system/canvas-loader.js';
+let createCanvas, loadImage, GlobalFonts;
 import { writeFile, mkdir } from 'fs/promises'
 import { existsSync, unlinkSync } from 'fs'
 import { join, dirname } from 'path'
@@ -36,6 +37,7 @@ const te = ElysiaRuntime.te;
   };
 
   async function handler(m, { sock, text }) {
+  ({ createCanvas, loadImage, GlobalFonts } = await getCanvas());
       try {
           const targetText = text || (m.quoted && m.quoted.text ? m.quoted.text : "");
 
