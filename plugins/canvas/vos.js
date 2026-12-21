@@ -1,3 +1,15 @@
+import { tryGetCanvas } from '../../src/lib/system/canvas-loader.js'
+
+let createCanvas = null
+let loadImage = null
+let GlobalFonts = null
+async function ensureCanvas() {
+  if (createCanvas) return
+  const canvasModule = await tryGetCanvas()
+  if (!canvasModule) throw new Error('Canvas native dependency tidak tersedia pada perangkat ini.')
+  createCanvas = canvasModule.createCanvas; loadImage = canvasModule.loadImage; GlobalFonts = canvasModule.GlobalFonts
+  
+}
 /**
 ———–·「 Information 」·–———
 ✧ bot name: CUYARA Automation
@@ -6,7 +18,6 @@
 ✧ channel: https://whatsapp.com/channel/0029Vb9lh6PC6Zvq7Mq3H40d
 ————–· 「 YT : @ITSME-CUYA 」·–————
  */
-import { createCanvas, loadImage, GlobalFonts } from '@napi-rs/canvas';
 import { getProfileBuffer } from '../../src/lib/core/profile-picture.js';
 import { join } from 'node:path';
 
@@ -364,6 +375,7 @@ async function drawVos(name, quote, ppBuffer) {
 }
 
 async function handler(m, { sock, text }) {
+  await ensureCanvas()
   const input = String(text || '').trim();
   if (!input || !input.includes(',')) {
     return m.reply(
