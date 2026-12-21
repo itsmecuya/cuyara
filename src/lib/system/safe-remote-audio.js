@@ -35,7 +35,7 @@ export function isPublicAddress(address) {
 export async function resolvePublicHttpsTarget(raw, resolver = dnsLookup) {
   let url;
   try { url = new URL(raw); } catch { throw new Error('URL audio tidak valid'); }
-  const hostname = url.hostname.toLowerCase().replace(/^\\[|\\]$/g, '');
+  const hostname = url.hostname.toLowerCase().replace(/^\[|\]$/g, '');
   if (url.protocol !== 'https:' || url.username || url.password ||
       !hostname || hostname === 'localhost' ||
       hostname.endsWith('.localhost') || hostname.endsWith('.local')) {
