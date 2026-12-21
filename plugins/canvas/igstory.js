@@ -306,9 +306,7 @@ async function generateNativeIgStory(profileBuffer, mainBuffer, username, like, 
   }
 }
 
-async function generateIgStory(profileBuffer, mainBuffer, username, like, comment, repost, outPath) {
-  const canvasModule = await tryGetCanvas()
-  if (!canvasModule) return generateNativeIgStory(profileBuffer, mainBuffer, username, like, comment, repost, outPath)
+async function generateIgStoryWithNapi(profileBuffer, mainBuffer, username, like, comment, repost, outPath) {
   const icons = await setupEnv()
 
   const bgImg = await loadImage(bgImgBuffer)
@@ -346,6 +344,17 @@ async function generateIgStory(profileBuffer, mainBuffer, username, like, commen
 
   await writeFile(outPath, await finalCanvas.encode('png'))
   return outPath
+}
+
+async function generateIgStory(profileBuffer, mainBuffer, username, like, comment, repost, outPath) {
+  const canvasModule = await tryGetCanvas()
+  if (!canvasModule) return generateNativeIgStory(profileBuffer, mainBuffer, username, like, comment, repost, outPath)
+  try {
+    return await generateIgStoryWithNapi(profileBuffer, mainBuffer, username, like, comment, repost, outPath)
+  } catch (canvasError) {
+    console.warn('[igstory] N-API renderer failed; trying Android Bitmap/Canvas fallback:', canvasError?.message || canvasError)
+    return generateNativeIgStory(profileBuffer, mainBuffer, username, like, comment, repost, outPath)
+  }
 }
 
 async function handler(m, { sock }) {
