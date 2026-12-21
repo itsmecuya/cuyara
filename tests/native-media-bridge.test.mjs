@@ -27,7 +27,7 @@ test("Android media bridge is unavailable without JNI-injected loopback credenti
       (error) => error.code === "CUYARA_MEDIA_BRIDGE_UNAVAILABLE",
     );
     await assert.rejects(
-      renderNativePdfPage({ sourcePath: "/tmp/test.pdf", pageIndex: 0 }),
+      renderNativePdfPage({ pdfBytes: Buffer.from("%PDF-test"), pageIndex: 0 }),
       (error) => error.code === "CUYARA_MEDIA_BRIDGE_UNAVAILABLE",
     );
   } finally {
@@ -703,7 +703,7 @@ test("PDF tools use Android PdfRenderer and the shared FFmpeg image backend inst
   const pdf2img = fs.readFileSync("plugins/tools/pdf2img.js", "utf8");
   const img2pdf = fs.readFileSync("plugins/tools/img2pdf.js", "utf8");
   const processor = fs.readFileSync("src/lib/system/image-processor.js", "utf8");
-  assert.match(pdf2img, /renderNativePdfPage/);
+  assert.match(pdf2img, /renderNativePdfPage/);\n  assert.match(pdf2img, /pdfBytes: pdfBuffer/);
   assert.match(pdf2img, /nativeOutputPaths\.push/);
   assert.match(pdf2img, /for \(const filePath of nativeOutputPaths\)/);
   assert.match(pdf2img, /isNativeMediaBridgeConfigured/);
