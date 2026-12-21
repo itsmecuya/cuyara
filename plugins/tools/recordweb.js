@@ -55,7 +55,7 @@ function isPublicAddress(address) {
 async function assertPublicUrl(value) {
   let url
   try { url = new URL(value) } catch { throw new Error('URL website tidak valid.') }
-  const host = url.hostname.toLowerCase().replace(/^\\[|\\]$/g, '')
+  const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, '')
   if (url.protocol !== 'https:' || url.username || url.password || !host ||
       host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') ||
       host.endsWith('.internal') || host.endsWith('.test')) {
@@ -245,7 +245,7 @@ async function handler(m, { conn, args, usedPrefix, command }) {
 
       } catch (err) {
           console.error('[RECORDWEB ERROR]:', err);
-          await m.reply(`Aduh maaf sayang, ada kendala pas Angela rekam websitenya: \\u0060${err.message}\\u0060 🥺`).catch(() => {});
+          await m.reply('❌ Gagal merekam website: ' + (err?.message || 'Kesalahan tidak diketahui.')).catch(() => {});
       } finally {
           if (recordingStarted && recorder) await recorder.stop().catch(() => {});
           if (browser) await browser.close().catch(() => {});
