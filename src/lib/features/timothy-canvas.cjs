@@ -212,7 +212,7 @@ async function generate(headline, description, options = {}) {
           { type: 'rect', x: 125, y: 1040, width: 737, height: 95, color: '#111318' },
           { type: 'text', x: 73, y: headlineY, width: 450, height: 399, text: headlineLines.join('\n'), fontSize: headlineFontSize, lineHeight: headlineLineHeight, maxLines: 4, bold: true, color: '#ffffff', align: 'left', verticalAlign: 'top', shadowColor: '#00b4ff', shadowRadius: 2, shadowDy: -2 },
           { type: 'text', x: 72, y: headlineY + 2, width: 450, height: 399, text: headlineLines.join('\n'), fontSize: headlineFontSize, lineHeight: headlineLineHeight, maxLines: 4, bold: true, color: '#ffffff', align: 'left', verticalAlign: 'top', shadowColor: '#ff4a00', shadowRadius: 1, shadowDx: -1, shadowDy: 1 },
-          { type: 'text', x: 73, y: 509, width: 450, height: 399, text: headlineLines.join('\n'), fontSize: 102, lineHeight: 99, maxLines: 4, bold: true, color: '#ffffff', align: 'left', verticalAlign: 'top' },
+          { type: 'text', x: 73, y: headlineY, width: 450, height: 399, text: headlineLines.join('\n'), fontSize: headlineFontSize, lineHeight: headlineLineHeight, maxLines: 4, bold: true, color: '#ffffff', align: 'left', verticalAlign: 'top' },
           { type: 'text', x: 131, y: descriptionY, width: 700, height: 95, text: descriptionLines.join('\n'), fontSize: descriptionFontSize, lineHeight: descriptionLineHeight, maxLines: 2, color: '#f1f1f1', align: 'left', verticalAlign: 'top' },
         ];
         renderedPath = await native.renderNativeCanvasScene({
