@@ -74,3 +74,4 @@ jobs:
           tests/cuyara-final-validation.test.mjs
           tests/full-plugin-inventory-audit.test.mjs
           tests/target-plugin-isolated-import.test.mjs
+          tests/target-plugin-handler-smoke.test.mjs
